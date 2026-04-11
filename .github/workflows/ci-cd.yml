@@ -49,6 +49,7 @@ jobs:
             git checkout ${{ github.ref_name }}
             docker compose -f docker-compose.yml build --no-cache
             docker compose -f docker-compose.yml up -d --force-recreate
+            docker exec nexus-sharing npx prisma migrate deploy
             docker image prune -f
             echo "Verifying service health..."
             for i in $(seq 1 12); do
