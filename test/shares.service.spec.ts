@@ -3,6 +3,7 @@ import type { DeepMockProxy } from 'jest-mock-extended';
 import { mockDeep } from 'jest-mock-extended';
 import { SharesService } from '../src/shares/shares.service';
 import type { PrismaService } from '../src/prisma/prisma.service';
+import type { UserResolverService } from '../src/user/user-resolver.service';
 import type { Share } from '@prisma/client';
 
 function makeShare(overrides: Partial<Share> = {}): Share {
@@ -12,6 +13,7 @@ function makeShare(overrides: Partial<Share> = {}): Share {
     resourceId: 'file-uuid-1',
     ownerUserId: 'owner-1',
     granteeUserId: 'grantee-1',
+    granteeUsername: 'grantee-user',
     permRead: true,
     permWrite: false,
     permDelete: false,
@@ -27,10 +29,14 @@ function makeShare(overrides: Partial<Share> = {}): Share {
 describe('SharesService', () => {
   let service: SharesService;
   let prisma: DeepMockProxy<PrismaService>;
+  let userResolver: jest.Mocked<UserResolverService>;
 
   beforeEach(() => {
     prisma = mockDeep<PrismaService>();
-    service = new SharesService(prisma as unknown as PrismaService);
+    userResolver = {
+      resolveUsername: jest.fn().mockResolvedValue({ id: 'grantee-1', username: 'grantee-user' }),
+    } as unknown as jest.Mocked<UserResolverService>;
+    service = new SharesService(prisma as unknown as PrismaService, userResolver as unknown as UserResolverService);
   });
 
   // --- create ---
@@ -43,7 +49,7 @@ describe('SharesService', () => {
       const result = await service.create('owner-1', {
         resourceType: 'file',
         resourceId: 'file-uuid-1',
-        granteeUserId: 'grantee-1',
+        granteeUsername: 'grantee-user',
       });
 
       expect(result).toEqual(share);
@@ -66,7 +72,7 @@ describe('SharesService', () => {
       await service.create('owner-1', {
         resourceType: 'file',
         resourceId: 'file-uuid-1',
-        granteeUserId: 'grantee-1',
+        granteeUsername: 'grantee-user',
         write: true,
         delete: true,
         modify: true,
@@ -91,8 +97,7 @@ describe('SharesService', () => {
       await service.create('owner-1', {
         resourceType: 'file',
         resourceId: 'file-uuid-1',
-        granteeUserId: 'grantee-1',
-        read: false,
+        granteeUsername: 'grantee-user',
       });
 
       expect(prisma.share.upsert).toHaveBeenCalledWith(
@@ -104,13 +109,27 @@ describe('SharesService', () => {
     });
 
     it('throws BadRequestException when owner tries to share with themselves', async () => {
+      userResolver.resolveUsername.mockResolvedValue({ id: 'owner-1', username: 'owner-user' });
+
       await expect(
         service.create('owner-1', {
           resourceType: 'file',
           resourceId: 'file-uuid-1',
-          granteeUserId: 'owner-1',
+          granteeUsername: 'owner-user',
         }),
       ).rejects.toThrow(BadRequestException);
+    });
+
+    it('throws NotFoundException when grantee username does not exist', async () => {
+      userResolver.resolveUsername.mockRejectedValue(new NotFoundException('User "nobody" not found'));
+
+      await expect(
+        service.create('owner-1', {
+          resourceType: 'file',
+          resourceId: 'file-uuid-1',
+          granteeUsername: 'nobody',
+        }),
+      ).rejects.toThrow(NotFoundException);
     });
 
     it('sets expiresAt when provided', async () => {
@@ -121,7 +140,7 @@ describe('SharesService', () => {
       await service.create('owner-1', {
         resourceType: 'file',
         resourceId: 'file-uuid-1',
-        granteeUserId: 'grantee-1',
+        granteeUsername: 'grantee-user',
         expiresAt: '2027-01-01T00:00:00.000Z',
       });
 

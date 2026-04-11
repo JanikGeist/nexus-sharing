@@ -12,6 +12,7 @@ function makeShare(overrides: Partial<Share> = {}): Share {
     resourceId: 'file-uuid-1',
     ownerUserId: 'owner-1',
     granteeUserId: 'grantee-1',
+    granteeUsername: 'grantee-user',
     permRead: true,
     permWrite: false,
     permDelete: false,
