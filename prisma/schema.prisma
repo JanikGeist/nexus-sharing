@@ -1,0 +1,52 @@
+generator client {
+  provider      = "prisma-client-js"
+  binaryTargets = ["native", "linux-musl-openssl-3.0.x"]
+}
+
+datasource db {
+  provider = "mysql"
+  url      = env("DATABASE_URL")
+}
+
+model Share {
+  id            String    @id @default(uuid()) @db.VarChar(36)
+  resourceType  String    @map("resource_type") @db.VarChar(50)
+  resourceId    String    @map("resource_id") @db.VarChar(36)
+  ownerUserId   String    @map("owner_user_id") @db.VarChar(36)
+  granteeUserId   String    @map("grantee_user_id") @db.VarChar(36)
+  granteeUsername String    @map("grantee_username") @db.VarChar(150)
+  permRead        Boolean   @default(true) @map("perm_read")
+  permWrite     Boolean   @default(false) @map("perm_write")
+  permDelete    Boolean   @default(false) @map("perm_delete")
+  permModify    Boolean   @default(false) @map("perm_modify")
+  expiresAt     DateTime? @map("expires_at")
+  createdAt     DateTime  @default(now()) @map("created_at")
+  updatedAt     DateTime  @updatedAt @map("updated_at")
+  revokedAt     DateTime? @map("revoked_at")
+
+  @@unique([resourceType, resourceId, granteeUserId], name: "uq_share_resource_grantee")
+  @@index([granteeUserId, revokedAt], name: "idx_share_grantee_revoked")
+  @@index([ownerUserId, revokedAt], name: "idx_share_owner_revoked")
+  @@index([resourceId, resourceType, revokedAt], name: "idx_share_resource_revoked")
+  @@map("shares")
+}
+
+model PublicLink {
+  id           String    @id @default(uuid()) @db.VarChar(36)
+  token        String    @unique @db.VarChar(64)
+  resourceType String    @map("resource_type") @db.VarChar(50)
+  resourceId   String    @map("resource_id") @db.VarChar(36)
+  ownerUserId  String    @map("owner_user_id") @db.VarChar(36)
+  permRead     Boolean   @default(true) @map("perm_read")
+  permWrite    Boolean   @default(false) @map("perm_write")
+  permDelete   Boolean   @default(false) @map("perm_delete")
+  permModify   Boolean   @default(false) @map("perm_modify")
+  expiresAt    DateTime? @map("expires_at")
+  createdAt    DateTime  @default(now()) @map("created_at")
+  updatedAt    DateTime  @updatedAt @map("updated_at")
+  revokedAt    DateTime? @map("revoked_at")
+
+  @@index([ownerUserId, revokedAt], name: "idx_link_owner_revoked")
+  @@index([resourceId, resourceType, revokedAt], name: "idx_link_resource_revoked")
+  @@map("public_links")
+}

@@ -1,0 +1,108 @@
+import { ForbiddenException, Injectable, InternalServerErrorException } from '@nestjs/common';
+import * as jwt from 'jsonwebtoken';
+import type { PublicLink, Share } from '@prisma/client';
+import { SharesService } from '../shares/shares.service';
+import { LinksService } from '../links/links.service';
+
+export interface Permissions {
+  read: boolean;
+  write: boolean;
+  delete: boolean;
+  modify: boolean;
+}
+
+export interface AccessTokenResponse {
+  accessToken: string;
+  expiresIn: number;
+  resourceType: string;
+  resourceId: string;
+  permissions: Permissions;
+}
+
+const ACCESS_JWT_TTL_SECONDS = 300;
+
+@Injectable()
+export class AccessService {
+  constructor(
+    private readonly shares: SharesService,
+    private readonly links: LinksService,
+  ) {}
+
+  /**
+   * Issues a short-lived access JWT for a user-to-user share.
+   * The JWT is signed with SHARING_JWT_SECRET — a secret dedicated to resource
+   * access tokens, separate from INTERNAL_JWT_SECRET (used for delegation JWTs).
+   */
+  async issueShareAccessToken(
+    requestingUserId: string,
+    resourceType: string,
+    resourceId: string,
+  ): Promise<AccessTokenResponse> {
+    const share = await this.shares.findActiveShareForGrantee(
+      requestingUserId,
+      resourceType,
+      resourceId,
+    );
+
+    if (!share) {
+      throw new ForbiddenException('No active share for this resource');
+    }
+
+    const permissions = this.permissionsFromShare(share);
+    const accessToken = this.mintAccessToken(resourceType, resourceId, permissions);
+
+    return { accessToken, expiresIn: ACCESS_JWT_TTL_SECONDS, resourceType, resourceId, permissions };
+  }
+
+  /**
+   * Issues a short-lived access JWT for a public link.
+   * The JWT is signed with SHARING_JWT_SECRET.
+   */
+  async issuePublicLinkAccessToken(token: string): Promise<AccessTokenResponse> {
+    const link = await this.links.resolve(token);
+    const permissions = this.permissionsFromLink(link);
+    const accessToken = this.mintAccessToken(link.resourceType, link.resourceId, permissions);
+
+    return {
+      accessToken,
+      expiresIn: ACCESS_JWT_TTL_SECONDS,
+      resourceType: link.resourceType,
+      resourceId: link.resourceId,
+      permissions,
+    };
+  }
+
+  private mintAccessToken(
+    resourceType: string,
+    resourceId: string,
+    permissions: Permissions,
+  ): string {
+    const secret = process.env['SHARING_JWT_SECRET'];
+    if (!secret) throw new InternalServerErrorException('Sharing JWT secret not configured');
+
+    return jwt.sign({ resourceType, permissions }, secret, {
+      algorithm: 'HS256',
+      subject: resourceId,
+      issuer: 'nexus-sharing',
+      expiresIn: ACCESS_JWT_TTL_SECONDS,
+    });
+  }
+
+  private permissionsFromShare(share: Share): Permissions {
+    return {
+      read: share.permRead,
+      write: share.permWrite,
+      delete: share.permDelete,
+      modify: share.permModify,
+    };
+  }
+
+  private permissionsFromLink(link: PublicLink): Permissions {
+    return {
+      read: link.permRead,
+      write: link.permWrite,
+      delete: link.permDelete,
+      modify: link.permModify,
+    };
+  }
+}

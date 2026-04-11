@@ -1,0 +1,161 @@
+import {
+  BadRequestException,
+  ForbiddenException,
+  Injectable,
+  NotFoundException,
+} from '@nestjs/common';
+import type { Share } from '@prisma/client';
+import { PrismaService } from '../prisma/prisma.service';
+import type { CreateShareDto } from './dto/create-share.dto';
+import type { UpdateShareDto } from './dto/update-share.dto';
+import type { ListSharesQueryDto } from './dto/list-shares-query.dto';
+import { UserResolverService } from '../user/user-resolver.service';
+
+export interface SharePage {
+  items: Share[];
+  nextCursor: string | null;
+}
+
+@Injectable()
+export class SharesService {
+  constructor(
+    private readonly prisma: PrismaService,
+    private readonly userResolver: UserResolverService,
+  ) {}
+
+  async create(ownerUserId: string, dto: CreateShareDto): Promise<Share> {
+    const grantee = await this.userResolver.resolveUsername(dto.granteeUsername);
+
+    if (grantee.id === ownerUserId) {
+      throw new BadRequestException('Cannot share a resource with yourself');
+    }
+
+    const expiresAt = dto.expiresAt ? new Date(dto.expiresAt) : null;
+
+    return this.prisma.share.upsert({
+      where: {
+        uq_share_resource_grantee: {
+          resourceType: dto.resourceType,
+          resourceId: dto.resourceId,
+          granteeUserId: grantee.id,
+        },
+      },
+      create: {
+        resourceType: dto.resourceType,
+        resourceId: dto.resourceId,
+        ownerUserId,
+        granteeUserId: grantee.id,
+        granteeUsername: grantee.username,
+        permRead: true,
+        permWrite: dto.write ?? false,
+        permDelete: dto.delete ?? false,
+        permModify: dto.modify ?? false,
+        expiresAt,
+        revokedAt: null,
+      },
+      update: {
+        ownerUserId,
+        granteeUsername: grantee.username,
+        permRead: true,
+        permWrite: dto.write ?? false,
+        permDelete: dto.delete ?? false,
+        permModify: dto.modify ?? false,
+        expiresAt,
+        revokedAt: null,
+      },
+    });
+  }
+
+  async list(ownerUserId: string, query: ListSharesQueryDto): Promise<SharePage> {
+    const limit = query.limit ?? 50;
+
+    const items = await this.prisma.share.findMany({
+      where: {
+        ownerUserId,
+        revokedAt: null,
+        ...(query.resourceType ? { resourceType: query.resourceType } : {}),
+        ...(query.resourceId ? { resourceId: query.resourceId } : {}),
+      },
+      take: limit + 1,
+      ...(query.cursor ? { cursor: { id: query.cursor }, skip: 1 } : {}),
+      orderBy: { createdAt: 'desc' },
+    });
+
+    const hasMore = items.length > limit;
+    const page = hasMore ? items.slice(0, limit) : items;
+    const lastItem = page[page.length - 1];
+    return { items: page, nextCursor: hasMore && lastItem ? lastItem.id : null };
+  }
+
+  async listGranted(granteeUserId: string, query: ListSharesQueryDto): Promise<SharePage> {
+    const limit = query.limit ?? 50;
+    const now = new Date();
+
+    const items = await this.prisma.share.findMany({
+      where: {
+        granteeUserId,
+        revokedAt: null,
+        OR: [{ expiresAt: null }, { expiresAt: { gt: now } }],
+        ...(query.resourceType ? { resourceType: query.resourceType } : {}),
+        ...(query.resourceId ? { resourceId: query.resourceId } : {}),
+      },
+      take: limit + 1,
+      ...(query.cursor ? { cursor: { id: query.cursor }, skip: 1 } : {}),
+      orderBy: { createdAt: 'desc' },
+    });
+
+    const hasMore = items.length > limit;
+    const page = hasMore ? items.slice(0, limit) : items;
+    const lastItem = page[page.length - 1];
+    return { items: page, nextCursor: hasMore && lastItem ? lastItem.id : null };
+  }
+
+  async get(ownerUserId: string, id: string): Promise<Share> {
+    return this.getOwnedShare(ownerUserId, id);
+  }
+
+  async update(ownerUserId: string, id: string, dto: UpdateShareDto): Promise<Share> {
+    await this.getOwnedShare(ownerUserId, id);
+
+    return this.prisma.share.update({
+      where: { id },
+      data: {
+        ...(dto.write !== undefined ? { permWrite: dto.write } : {}),
+        ...(dto.delete !== undefined ? { permDelete: dto.delete } : {}),
+        ...(dto.modify !== undefined ? { permModify: dto.modify } : {}),
+        ...(dto.expiresAt !== undefined
+          ? { expiresAt: dto.expiresAt ? new Date(dto.expiresAt) : null }
+          : {}),
+      },
+    });
+  }
+
+  async revoke(ownerUserId: string, id: string): Promise<void> {
+    await this.getOwnedShare(ownerUserId, id);
+    await this.prisma.share.update({ where: { id }, data: { revokedAt: new Date() } });
+  }
+
+  async findActiveShareForGrantee(
+    granteeUserId: string,
+    resourceType: string,
+    resourceId: string,
+  ): Promise<Share | null> {
+    const now = new Date();
+    return this.prisma.share.findFirst({
+      where: {
+        granteeUserId,
+        resourceType,
+        resourceId,
+        revokedAt: null,
+        OR: [{ expiresAt: null }, { expiresAt: { gt: now } }],
+      },
+    });
+  }
+
+  private async getOwnedShare(ownerUserId: string, id: string): Promise<Share> {
+    const share = await this.prisma.share.findFirst({ where: { id } });
+    if (!share) throw new NotFoundException('Share not found');
+    if (share.ownerUserId !== ownerUserId) throw new ForbiddenException('Access denied');
+    return share;
+  }
+}

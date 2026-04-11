@@ -1,0 +1,234 @@
+import { BadRequestException, ForbiddenException, NotFoundException } from '@nestjs/common';
+import type { DeepMockProxy } from 'jest-mock-extended';
+import { mockDeep } from 'jest-mock-extended';
+import { SharesService } from '../src/shares/shares.service';
+import type { PrismaService } from '../src/prisma/prisma.service';
+import type { Share } from '@prisma/client';
+
+function makeShare(overrides: Partial<Share> = {}): Share {
+  return {
+    id: 'share-1',
+    resourceType: 'file',
+    resourceId: 'file-uuid-1',
+    ownerUserId: 'owner-1',
+    granteeUserId: 'grantee-1',
+    permRead: true,
+    permWrite: false,
+    permDelete: false,
+    permModify: false,
+    expiresAt: null,
+    createdAt: new Date('2026-01-01'),
+    updatedAt: new Date('2026-01-01'),
+    revokedAt: null,
+    ...overrides,
+  };
+}
+
+describe('SharesService', () => {
+  let service: SharesService;
+  let prisma: DeepMockProxy<PrismaService>;
+
+  beforeEach(() => {
+    prisma = mockDeep<PrismaService>();
+    service = new SharesService(prisma as unknown as PrismaService);
+  });
+
+  // --- create ---
+
+  describe('create', () => {
+    it('creates a share with default read-only permissions', async () => {
+      const share = makeShare();
+      prisma.share.upsert.mockResolvedValue(share);
+
+      const result = await service.create('owner-1', {
+        resourceType: 'file',
+        resourceId: 'file-uuid-1',
+        granteeUserId: 'grantee-1',
+      });
+
+      expect(result).toEqual(share);
+      expect(prisma.share.upsert).toHaveBeenCalledWith(
+        expect.objectContaining({
+          create: expect.objectContaining({
+            permRead: true,
+            permWrite: false,
+            permDelete: false,
+            permModify: false,
+          }),
+        }),
+      );
+    });
+
+    it('creates a share with explicit write/delete/modify flags', async () => {
+      const share = makeShare({ permWrite: true, permDelete: true, permModify: true });
+      prisma.share.upsert.mockResolvedValue(share);
+
+      await service.create('owner-1', {
+        resourceType: 'file',
+        resourceId: 'file-uuid-1',
+        granteeUserId: 'grantee-1',
+        write: true,
+        delete: true,
+        modify: true,
+      });
+
+      expect(prisma.share.upsert).toHaveBeenCalledWith(
+        expect.objectContaining({
+          create: expect.objectContaining({
+            permRead: true,
+            permWrite: true,
+            permDelete: true,
+            permModify: true,
+          }),
+        }),
+      );
+    });
+
+    it('forces permRead=true even if read=false is passed', async () => {
+      const share = makeShare();
+      prisma.share.upsert.mockResolvedValue(share);
+
+      await service.create('owner-1', {
+        resourceType: 'file',
+        resourceId: 'file-uuid-1',
+        granteeUserId: 'grantee-1',
+        read: false,
+      });
+
+      expect(prisma.share.upsert).toHaveBeenCalledWith(
+        expect.objectContaining({
+          create: expect.objectContaining({ permRead: true }),
+          update: expect.objectContaining({ permRead: true }),
+        }),
+      );
+    });
+
+    it('throws BadRequestException when owner tries to share with themselves', async () => {
+      await expect(
+        service.create('owner-1', {
+          resourceType: 'file',
+          resourceId: 'file-uuid-1',
+          granteeUserId: 'owner-1',
+        }),
+      ).rejects.toThrow(BadRequestException);
+    });
+
+    it('sets expiresAt when provided', async () => {
+      const expiresAt = new Date('2027-01-01T00:00:00.000Z');
+      const share = makeShare({ expiresAt });
+      prisma.share.upsert.mockResolvedValue(share);
+
+      await service.create('owner-1', {
+        resourceType: 'file',
+        resourceId: 'file-uuid-1',
+        granteeUserId: 'grantee-1',
+        expiresAt: '2027-01-01T00:00:00.000Z',
+      });
+
+      expect(prisma.share.upsert).toHaveBeenCalledWith(
+        expect.objectContaining({
+          create: expect.objectContaining({ expiresAt }),
+        }),
+      );
+    });
+  });
+
+  // --- get ---
+
+  describe('get', () => {
+    it('returns share when owned by user', async () => {
+      const share = makeShare();
+      prisma.share.findFirst.mockResolvedValue(share);
+      await expect(service.get('owner-1', 'share-1')).resolves.toEqual(share);
+    });
+
+    it('throws NotFoundException when share does not exist', async () => {
+      prisma.share.findFirst.mockResolvedValue(null);
+      await expect(service.get('owner-1', 'missing')).rejects.toThrow(NotFoundException);
+    });
+
+    it('throws ForbiddenException when share belongs to another owner', async () => {
+      prisma.share.findFirst.mockResolvedValue(makeShare({ ownerUserId: 'other-owner' }));
+      await expect(service.get('owner-1', 'share-1')).rejects.toThrow(ForbiddenException);
+    });
+  });
+
+  // --- revoke ---
+
+  describe('revoke', () => {
+    it('sets revokedAt on the share', async () => {
+      const share = makeShare();
+      prisma.share.findFirst.mockResolvedValue(share);
+      prisma.share.update.mockResolvedValue({ ...share, revokedAt: new Date() });
+
+      await service.revoke('owner-1', 'share-1');
+
+      expect(prisma.share.update).toHaveBeenCalledWith(
+        expect.objectContaining({
+          where: { id: 'share-1' },
+          data: expect.objectContaining({ revokedAt: expect.any(Date) }),
+        }),
+      );
+    });
+
+    it('throws ForbiddenException when caller is not the owner', async () => {
+      prisma.share.findFirst.mockResolvedValue(makeShare({ ownerUserId: 'other-owner' }));
+      await expect(service.revoke('owner-1', 'share-1')).rejects.toThrow(ForbiddenException);
+    });
+  });
+
+  // --- findActiveShareForGrantee ---
+
+  describe('findActiveShareForGrantee', () => {
+    it('returns share when active and not expired', async () => {
+      const share = makeShare();
+      prisma.share.findFirst.mockResolvedValue(share);
+
+      const result = await service.findActiveShareForGrantee('grantee-1', 'file', 'file-uuid-1');
+      expect(result).toEqual(share);
+    });
+
+    it('returns null when no matching share exists', async () => {
+      prisma.share.findFirst.mockResolvedValue(null);
+
+      const result = await service.findActiveShareForGrantee('grantee-1', 'file', 'file-uuid-1');
+      expect(result).toBeNull();
+    });
+
+    it('queries with correct active-share filter', async () => {
+      prisma.share.findFirst.mockResolvedValue(null);
+      await service.findActiveShareForGrantee('grantee-1', 'file', 'file-uuid-1');
+
+      expect(prisma.share.findFirst).toHaveBeenCalledWith(
+        expect.objectContaining({
+          where: expect.objectContaining({
+            granteeUserId: 'grantee-1',
+            resourceType: 'file',
+            resourceId: 'file-uuid-1',
+            revokedAt: null,
+          }),
+        }),
+      );
+    });
+  });
+
+  // --- update ---
+
+  describe('update', () => {
+    it('updates permission flags', async () => {
+      const share = makeShare();
+      prisma.share.findFirst.mockResolvedValue(share);
+      prisma.share.update.mockResolvedValue({ ...share, permWrite: true });
+
+      const result = await service.update('owner-1', 'share-1', { write: true });
+      expect(result.permWrite).toBe(true);
+    });
+
+    it('throws ForbiddenException when caller is not the owner', async () => {
+      prisma.share.findFirst.mockResolvedValue(makeShare({ ownerUserId: 'other-owner' }));
+      await expect(service.update('owner-1', 'share-1', { write: true })).rejects.toThrow(
+        ForbiddenException,
+      );
+    });
+  });
+});

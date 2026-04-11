@@ -1,0 +1,39 @@
+import {
+  IsBoolean,
+  IsDateString,
+  IsIn,
+  IsOptional,
+  IsString,
+  MaxLength,
+} from 'class-validator';
+
+export class CreateShareDto {
+  @IsString()
+  @IsIn(['file', 'folder'])
+  @MaxLength(50)
+  resourceType!: string;
+
+  @IsString()
+  @MaxLength(36)
+  resourceId!: string;
+
+  @IsString()
+  @MaxLength(150)
+  granteeUsername!: string;
+
+  @IsOptional()
+  @IsBoolean()
+  write?: boolean;
+
+  @IsOptional()
+  @IsBoolean()
+  delete?: boolean;
+
+  @IsOptional()
+  @IsBoolean()
+  modify?: boolean;
+
+  @IsOptional()
+  @IsDateString()
+  expiresAt?: string;
+}

@@ -1,0 +1,113 @@
+import {
+  ForbiddenException,
+  GoneException,
+  Injectable,
+  NotFoundException,
+} from '@nestjs/common';
+import { randomBytes } from 'crypto';
+import type { PublicLink } from '@prisma/client';
+import { PrismaService } from '../prisma/prisma.service';
+import type { CreateLinkDto } from './dto/create-link.dto';
+import type { UpdateLinkDto } from './dto/update-link.dto';
+import type { ListLinksQueryDto } from './dto/list-links-query.dto';
+
+export interface LinkPage {
+  items: PublicLink[];
+  nextCursor: string | null;
+}
+
+@Injectable()
+export class LinksService {
+  constructor(private readonly prisma: PrismaService) {}
+
+  async create(ownerUserId: string, dto: CreateLinkDto): Promise<PublicLink> {
+    const token = randomBytes(32).toString('base64url');
+    const expiresAt = dto.expiresAt ? new Date(dto.expiresAt) : null;
+
+    return this.prisma.publicLink.create({
+      data: {
+        token,
+        resourceType: dto.resourceType,
+        resourceId: dto.resourceId,
+        ownerUserId,
+        permRead: true,
+        permWrite: dto.write ?? false,
+        permDelete: dto.delete ?? false,
+        permModify: dto.modify ?? false,
+        expiresAt,
+      },
+    });
+  }
+
+  async list(ownerUserId: string, query: ListLinksQueryDto): Promise<LinkPage> {
+    const limit = query.limit ?? 50;
+
+    const items = await this.prisma.publicLink.findMany({
+      where: {
+        ownerUserId,
+        revokedAt: null,
+        ...(query.resourceType ? { resourceType: query.resourceType } : {}),
+        ...(query.resourceId ? { resourceId: query.resourceId } : {}),
+      },
+      take: limit + 1,
+      ...(query.cursor ? { cursor: { id: query.cursor }, skip: 1 } : {}),
+      orderBy: { createdAt: 'desc' },
+    });
+
+    const hasMore = items.length > limit;
+    const page = hasMore ? items.slice(0, limit) : items;
+    const lastItem = page[page.length - 1];
+    return { items: page, nextCursor: hasMore && lastItem ? lastItem.id : null };
+  }
+
+  async get(ownerUserId: string, id: string): Promise<PublicLink> {
+    return this.getOwnedLink(ownerUserId, id);
+  }
+
+  async update(ownerUserId: string, id: string, dto: UpdateLinkDto): Promise<PublicLink> {
+    await this.getOwnedLink(ownerUserId, id);
+
+    return this.prisma.publicLink.update({
+      where: { id },
+      data: {
+        ...(dto.write !== undefined ? { permWrite: dto.write } : {}),
+        ...(dto.delete !== undefined ? { permDelete: dto.delete } : {}),
+        ...(dto.modify !== undefined ? { permModify: dto.modify } : {}),
+        ...(dto.expiresAt !== undefined
+          ? { expiresAt: dto.expiresAt ? new Date(dto.expiresAt) : null }
+          : {}),
+      },
+    });
+  }
+
+  async revoke(ownerUserId: string, id: string): Promise<void> {
+    await this.getOwnedLink(ownerUserId, id);
+    await this.prisma.publicLink.update({ where: { id }, data: { revokedAt: new Date() } });
+  }
+
+  /**
+   * Resolves a public link token.
+   * Throws NotFoundException if the token does not exist or has been revoked.
+   * Throws GoneException (HTTP 410) if the link has expired.
+   */
+  async resolve(token: string): Promise<PublicLink> {
+    const link = await this.prisma.publicLink.findFirst({
+      where: { token, revokedAt: null },
+    });
+
+    if (!link) throw new NotFoundException('Public link not found or has been revoked');
+
+    if (link.expiresAt !== null && link.expiresAt < new Date()) {
+      throw new GoneException('Public link has expired');
+    }
+
+    return link;
+  }
+
+  private async getOwnedLink(ownerUserId: string, id: string): Promise<PublicLink> {
+    const link = await this.prisma.publicLink.findFirst({ where: { id } });
+    if (!link) throw new NotFoundException('Public link not found');
+    if (link.ownerUserId !== ownerUserId) throw new ForbiddenException('Access denied');
+    return link;
+  }
+}
