@@ -49,7 +49,15 @@ export class AccessService {
     }
 
     const permissions = this.permissionsFromShare(share);
-    const accessToken = this.mintAccessToken(resourceType, resourceId, permissions);
+    const notifyChannels = this.parseChannels(share.notifyChannels);
+    const accessToken = this.mintAccessToken(resourceType, resourceId, permissions, {
+      actorId: requestingUserId,
+      ownerUserId: share.ownerUserId,
+      notifyOnUpload: share.notifyOnUpload,
+      notifyOnDelete: share.notifyOnDelete,
+      notifyOnModify: share.notifyOnModify,
+      notifyChannels,
+    });
 
     return { accessToken, expiresIn: ACCESS_JWT_TTL_SECONDS, resourceType, resourceId, permissions };
   }
@@ -61,7 +69,9 @@ export class AccessService {
   async issuePublicLinkAccessToken(token: string): Promise<AccessTokenResponse> {
     const link = await this.links.resolve(token);
     const permissions = this.permissionsFromLink(link);
-    const accessToken = this.mintAccessToken(link.resourceType, link.resourceId, permissions);
+    const accessToken = this.mintAccessToken(link.resourceType, link.resourceId, permissions, {
+      ownerUserId: link.ownerUserId,
+    });
 
     return {
       accessToken,
@@ -76,16 +86,33 @@ export class AccessService {
     resourceType: string,
     resourceId: string,
     permissions: Permissions,
+    extra: {
+      actorId?: string;
+      ownerUserId: string;
+      notifyOnUpload?: boolean;
+      notifyOnDelete?: boolean;
+      notifyOnModify?: boolean;
+      notifyChannels?: string[];
+    } = { ownerUserId: '' },
   ): string {
     const secret = process.env['SHARING_JWT_SECRET'];
     if (!secret) throw new InternalServerErrorException('Sharing JWT secret not configured');
 
-    return jwt.sign({ resourceType, permissions }, secret, {
+    return jwt.sign({ resourceType, permissions, ...extra }, secret, {
       algorithm: 'HS256',
       subject: resourceId,
       issuer: 'nexus-sharing',
       expiresIn: ACCESS_JWT_TTL_SECONDS,
     });
+  }
+
+  private parseChannels(raw: string): string[] {
+    try {
+      const parsed = JSON.parse(raw);
+      return Array.isArray(parsed) ? parsed : [];
+    } catch {
+      return [];
+    }
   }
 
   private permissionsFromShare(share: Share): Permissions {

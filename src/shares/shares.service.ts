@@ -52,6 +52,10 @@ export class SharesService {
         permModify: dto.modify ?? false,
         expiresAt,
         revokedAt: null,
+        notifyOnUpload: dto.notifyOnUpload ?? false,
+        notifyOnDelete: dto.notifyOnDelete ?? true,
+        notifyOnModify: dto.notifyOnModify ?? false,
+        notifyChannels: JSON.stringify(dto.notifyChannels ?? []),
       },
       update: {
         ownerUserId,
@@ -62,6 +66,10 @@ export class SharesService {
         permModify: dto.modify ?? false,
         expiresAt,
         revokedAt: null,
+        notifyOnUpload: dto.notifyOnUpload ?? false,
+        notifyOnDelete: dto.notifyOnDelete ?? true,
+        notifyOnModify: dto.notifyOnModify ?? false,
+        notifyChannels: JSON.stringify(dto.notifyChannels ?? []),
       },
     });
   }
@@ -126,6 +134,10 @@ export class SharesService {
         ...(dto.expiresAt !== undefined
           ? { expiresAt: dto.expiresAt ? new Date(dto.expiresAt) : null }
           : {}),
+        ...(dto.notifyOnUpload !== undefined ? { notifyOnUpload: dto.notifyOnUpload } : {}),
+        ...(dto.notifyOnDelete !== undefined ? { notifyOnDelete: dto.notifyOnDelete } : {}),
+        ...(dto.notifyOnModify !== undefined ? { notifyOnModify: dto.notifyOnModify } : {}),
+        ...(dto.notifyChannels !== undefined ? { notifyChannels: JSON.stringify(dto.notifyChannels) } : {}),
       },
     });
   }
