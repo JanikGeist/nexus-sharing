@@ -52,6 +52,7 @@ export class AccessService {
     const notifyChannels = this.parseChannels(share.notifyChannels);
     const accessToken = this.mintAccessToken(resourceType, resourceId, permissions, {
       actorId: requestingUserId,
+      actorUsername: share.granteeUsername,
       ownerUserId: share.ownerUserId,
       notifyOnUpload: share.notifyOnUpload,
       notifyOnDelete: share.notifyOnDelete,
@@ -88,6 +89,7 @@ export class AccessService {
     permissions: Permissions,
     extra: {
       actorId?: string;
+      actorUsername?: string;
       ownerUserId: string;
       notifyOnUpload?: boolean;
       notifyOnDelete?: boolean;
