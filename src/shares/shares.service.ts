@@ -11,8 +11,13 @@ import type { UpdateShareDto } from './dto/update-share.dto';
 import type { ListSharesQueryDto } from './dto/list-shares-query.dto';
 import { UserResolverService } from '../user/user-resolver.service';
 
+export type ParsedShare = Omit<Share, 'notifyChannels' | 'notifyRateLimits'> & {
+  notifyChannels: string[];
+  notifyRateLimits: Record<string, number | null>;
+};
+
 export interface SharePage {
-  items: Share[];
+  items: ParsedShare[];
   nextCursor: string | null;
 }
 
@@ -23,7 +28,15 @@ export class SharesService {
     private readonly userResolver: UserResolverService,
   ) {}
 
-  async create(ownerUserId: string, dto: CreateShareDto): Promise<Share> {
+  private parseShare(share: Share): ParsedShare {
+    let notifyChannels: string[] = [];
+    let notifyRateLimits: Record<string, number | null> = {};
+    try { const v = JSON.parse(share.notifyChannels); if (Array.isArray(v)) notifyChannels = v; } catch { /* keep default */ }
+    try { const v = JSON.parse(share.notifyRateLimits); if (v && typeof v === 'object' && !Array.isArray(v)) notifyRateLimits = v; } catch { /* keep default */ }
+    return { ...share, notifyChannels, notifyRateLimits };
+  }
+
+  async create(ownerUserId: string, dto: CreateShareDto): Promise<ParsedShare> {
     const grantee = await this.userResolver.resolveUsername(dto.granteeUsername);
 
     if (grantee.id === ownerUserId) {
@@ -32,7 +45,7 @@ export class SharesService {
 
     const expiresAt = dto.expiresAt ? new Date(dto.expiresAt) : null;
 
-    return this.prisma.share.upsert({
+    return this.parseShare(await this.prisma.share.upsert({
       where: {
         uq_share_resource_grantee: {
           resourceType: dto.resourceType,
@@ -73,7 +86,7 @@ export class SharesService {
         notifyChannels: JSON.stringify(dto.notifyChannels ?? []),
         notifyRateLimits: JSON.stringify(dto.notifyRateLimits ?? {}),
       },
-    });
+    }));
   }
 
   async list(ownerUserId: string, query: ListSharesQueryDto): Promise<SharePage> {
@@ -94,7 +107,7 @@ export class SharesService {
     const hasMore = items.length > limit;
     const page = hasMore ? items.slice(0, limit) : items;
     const lastItem = page[page.length - 1];
-    return { items: page, nextCursor: hasMore && lastItem ? lastItem.id : null };
+    return { items: page.map(s => this.parseShare(s)), nextCursor: hasMore && lastItem ? lastItem.id : null };
   }
 
   async listGranted(granteeUserId: string, query: ListSharesQueryDto): Promise<SharePage> {
@@ -117,17 +130,17 @@ export class SharesService {
     const hasMore = items.length > limit;
     const page = hasMore ? items.slice(0, limit) : items;
     const lastItem = page[page.length - 1];
-    return { items: page, nextCursor: hasMore && lastItem ? lastItem.id : null };
+    return { items: page.map(s => this.parseShare(s)), nextCursor: hasMore && lastItem ? lastItem.id : null };
   }
 
-  async get(ownerUserId: string, id: string): Promise<Share> {
-    return this.getOwnedShare(ownerUserId, id);
+  async get(ownerUserId: string, id: string): Promise<ParsedShare> {
+    return this.parseShare(await this.getOwnedShare(ownerUserId, id));
   }
 
-  async update(ownerUserId: string, id: string, dto: UpdateShareDto): Promise<Share> {
+  async update(ownerUserId: string, id: string, dto: UpdateShareDto): Promise<ParsedShare> {
     await this.getOwnedShare(ownerUserId, id);
 
-    return this.prisma.share.update({
+    return this.parseShare(await this.prisma.share.update({
       where: { id },
       data: {
         ...(dto.write !== undefined ? { permWrite: dto.write } : {}),
@@ -142,7 +155,7 @@ export class SharesService {
         ...(dto.notifyChannels !== undefined ? { notifyChannels: JSON.stringify(dto.notifyChannels) } : {}),
         ...(dto.notifyRateLimits !== undefined ? { notifyRateLimits: JSON.stringify(dto.notifyRateLimits) } : {}),
       },
-    });
+    }));
   }
 
   async revoke(ownerUserId: string, id: string): Promise<void> {
