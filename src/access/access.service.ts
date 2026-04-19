@@ -50,7 +50,9 @@ export class AccessService {
 
     const permissions = this.permissionsFromShare(share);
     const notifyChannels = this.parseChannels(share.notifyChannels);
+    const notifyRateLimits = this.parseRateLimits(share.notifyRateLimits);
     const accessToken = this.mintAccessToken(resourceType, resourceId, permissions, {
+      shareId: share.id,
       actorId: requestingUserId,
       actorUsername: share.granteeUsername,
       ownerUserId: share.ownerUserId,
@@ -58,6 +60,7 @@ export class AccessService {
       notifyOnDelete: share.notifyOnDelete,
       notifyOnModify: share.notifyOnModify,
       notifyChannels,
+      notifyRateLimits,
     });
 
     return { accessToken, expiresIn: ACCESS_JWT_TTL_SECONDS, resourceType, resourceId, permissions };
@@ -88,6 +91,7 @@ export class AccessService {
     resourceId: string,
     permissions: Permissions,
     extra: {
+      shareId?: string;
       actorId?: string;
       actorUsername?: string;
       ownerUserId: string;
@@ -95,6 +99,7 @@ export class AccessService {
       notifyOnDelete?: boolean;
       notifyOnModify?: boolean;
       notifyChannels?: string[];
+      notifyRateLimits?: Record<string, number | null>;
     } = { ownerUserId: '' },
   ): string {
     const secret = process.env['SHARING_JWT_SECRET'];
@@ -106,6 +111,15 @@ export class AccessService {
       issuer: 'nexus-sharing',
       expiresIn: ACCESS_JWT_TTL_SECONDS,
     });
+  }
+
+  private parseRateLimits(raw: string): Record<string, number | null> {
+    try {
+      const parsed = JSON.parse(raw);
+      return parsed && typeof parsed === 'object' && !Array.isArray(parsed) ? parsed : {};
+    } catch {
+      return {};
+    }
   }
 
   private parseChannels(raw: string): string[] {

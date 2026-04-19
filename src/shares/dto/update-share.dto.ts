@@ -1,4 +1,4 @@
-import { IsArray, IsBoolean, IsDateString, IsOptional, IsString } from 'class-validator';
+import { IsArray, IsBoolean, IsDateString, IsObject, IsOptional, IsString } from 'class-validator';
 
 export class UpdateShareDto {
   @IsOptional()
@@ -33,4 +33,8 @@ export class UpdateShareDto {
   @IsArray()
   @IsString({ each: true })
   notifyChannels?: string[];
+
+  @IsOptional()
+  @IsObject()
+  notifyRateLimits?: Record<string, number | null>;
 }

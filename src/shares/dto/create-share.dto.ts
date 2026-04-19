@@ -3,6 +3,7 @@ import {
   IsBoolean,
   IsDateString,
   IsIn,
+  IsObject,
   IsOptional,
   IsString,
   MaxLength,
@@ -54,4 +55,8 @@ export class CreateShareDto {
   @IsArray()
   @IsString({ each: true })
   notifyChannels?: string[];
+
+  @IsOptional()
+  @IsObject()
+  notifyRateLimits?: Record<string, number | null>;
 }

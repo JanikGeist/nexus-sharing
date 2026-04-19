@@ -56,6 +56,7 @@ export class SharesService {
         notifyOnDelete: dto.notifyOnDelete ?? true,
         notifyOnModify: dto.notifyOnModify ?? false,
         notifyChannels: JSON.stringify(dto.notifyChannels ?? []),
+        notifyRateLimits: JSON.stringify(dto.notifyRateLimits ?? {}),
       },
       update: {
         ownerUserId,
@@ -70,6 +71,7 @@ export class SharesService {
         notifyOnDelete: dto.notifyOnDelete ?? true,
         notifyOnModify: dto.notifyOnModify ?? false,
         notifyChannels: JSON.stringify(dto.notifyChannels ?? []),
+        notifyRateLimits: JSON.stringify(dto.notifyRateLimits ?? {}),
       },
     });
   }
@@ -138,6 +140,7 @@ export class SharesService {
         ...(dto.notifyOnDelete !== undefined ? { notifyOnDelete: dto.notifyOnDelete } : {}),
         ...(dto.notifyOnModify !== undefined ? { notifyOnModify: dto.notifyOnModify } : {}),
         ...(dto.notifyChannels !== undefined ? { notifyChannels: JSON.stringify(dto.notifyChannels) } : {}),
+        ...(dto.notifyRateLimits !== undefined ? { notifyRateLimits: JSON.stringify(dto.notifyRateLimits) } : {}),
       },
     });
   }
