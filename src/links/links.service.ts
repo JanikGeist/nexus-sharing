@@ -34,6 +34,11 @@ export class LinksService {
         permWrite: dto.write ?? false,
         permDelete: dto.delete ?? false,
         permModify: dto.modify ?? false,
+        notifyOnUpload: dto.notifyOnUpload ?? false,
+        notifyOnDelete: dto.notifyOnDelete ?? true,
+        notifyOnModify: dto.notifyOnModify ?? false,
+        notifyChannels: JSON.stringify(dto.notifyChannels ?? []),
+        notifyRateLimits: JSON.stringify(dto.notifyRateLimits ?? {}),
         expiresAt,
       },
     });
@@ -76,6 +81,11 @@ export class LinksService {
         ...(dto.expiresAt !== undefined
           ? { expiresAt: dto.expiresAt ? new Date(dto.expiresAt) : null }
           : {}),
+        ...(dto.notifyOnUpload !== undefined ? { notifyOnUpload: dto.notifyOnUpload } : {}),
+        ...(dto.notifyOnDelete !== undefined ? { notifyOnDelete: dto.notifyOnDelete } : {}),
+        ...(dto.notifyOnModify !== undefined ? { notifyOnModify: dto.notifyOnModify } : {}),
+        ...(dto.notifyChannels !== undefined ? { notifyChannels: JSON.stringify(dto.notifyChannels) } : {}),
+        ...(dto.notifyRateLimits !== undefined ? { notifyRateLimits: JSON.stringify(dto.notifyRateLimits) } : {}),
       },
     });
   }

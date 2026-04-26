@@ -73,8 +73,16 @@ export class AccessService {
   async issuePublicLinkAccessToken(token: string): Promise<AccessTokenResponse> {
     const link = await this.links.resolve(token);
     const permissions = this.permissionsFromLink(link);
+    const notifyChannels = this.parseChannels(link.notifyChannels);
+    const notifyRateLimits = this.parseRateLimits(link.notifyRateLimits);
     const accessToken = this.mintAccessToken(link.resourceType, link.resourceId, permissions, {
+      shareId: link.id,
       ownerUserId: link.ownerUserId,
+      notifyOnUpload: link.notifyOnUpload,
+      notifyOnDelete: link.notifyOnDelete,
+      notifyOnModify: link.notifyOnModify,
+      notifyChannels,
+      notifyRateLimits,
     });
 
     return {
