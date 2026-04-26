@@ -6,6 +6,14 @@ import type { PrismaService } from '../src/prisma/prisma.service';
 import type { UserResolverService } from '../src/user/user-resolver.service';
 import type { Share } from '@prisma/client';
 
+function parsedShare(share: Share) {
+  let notifyChannels: string[] = [];
+  let notifyRateLimits: Record<string, number | null> = {};
+  try { const v = JSON.parse(share.notifyChannels); if (Array.isArray(v)) notifyChannels = v; } catch { /* keep default */ }
+  try { const v = JSON.parse(share.notifyRateLimits); if (v && typeof v === 'object' && !Array.isArray(v)) notifyRateLimits = v; } catch { /* keep default */ }
+  return { ...share, notifyChannels, notifyRateLimits };
+}
+
 function makeShare(overrides: Partial<Share> = {}): Share {
   return {
     id: 'share-1',
@@ -18,6 +26,11 @@ function makeShare(overrides: Partial<Share> = {}): Share {
     permWrite: false,
     permDelete: false,
     permModify: false,
+    notifyOnUpload: false,
+    notifyOnDelete: true,
+    notifyOnModify: false,
+    notifyChannels: '[]',
+    notifyRateLimits: '{}',
     expiresAt: null,
     createdAt: new Date('2026-01-01'),
     updatedAt: new Date('2026-01-01'),
@@ -52,7 +65,7 @@ describe('SharesService', () => {
         granteeUsername: 'grantee-user',
       });
 
-      expect(result).toEqual(share);
+      expect(result).toEqual(parsedShare(share));
       expect(prisma.share.upsert).toHaveBeenCalledWith(
         expect.objectContaining({
           create: expect.objectContaining({
@@ -158,7 +171,7 @@ describe('SharesService', () => {
     it('returns share when owned by user', async () => {
       const share = makeShare();
       prisma.share.findFirst.mockResolvedValue(share);
-      await expect(service.get('owner-1', 'share-1')).resolves.toEqual(share);
+      await expect(service.get('owner-1', 'share-1')).resolves.toEqual(parsedShare(share));
     });
 
     it('throws NotFoundException when share does not exist', async () => {

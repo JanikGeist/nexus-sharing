@@ -1,4 +1,4 @@
-import { IsBoolean, IsDateString, IsOptional } from 'class-validator';
+import { IsArray, IsBoolean, IsDateString, IsObject, IsOptional, IsString } from 'class-validator';
 
 export class UpdateShareDto {
   @IsOptional()
@@ -16,4 +16,25 @@ export class UpdateShareDto {
   @IsOptional()
   @IsDateString()
   expiresAt?: string | null;
+
+  @IsOptional()
+  @IsBoolean()
+  notifyOnUpload?: boolean;
+
+  @IsOptional()
+  @IsBoolean()
+  notifyOnDelete?: boolean;
+
+  @IsOptional()
+  @IsBoolean()
+  notifyOnModify?: boolean;
+
+  @IsOptional()
+  @IsArray()
+  @IsString({ each: true })
+  notifyChannels?: string[];
+
+  @IsOptional()
+  @IsObject()
+  notifyRateLimits?: Record<string, number | null>;
 }

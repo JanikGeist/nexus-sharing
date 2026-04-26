@@ -49,7 +49,19 @@ export class AccessService {
     }
 
     const permissions = this.permissionsFromShare(share);
-    const accessToken = this.mintAccessToken(resourceType, resourceId, permissions);
+    const notifyChannels = this.parseChannels(share.notifyChannels);
+    const notifyRateLimits = this.parseRateLimits(share.notifyRateLimits);
+    const accessToken = this.mintAccessToken(resourceType, resourceId, permissions, {
+      shareId: share.id,
+      actorId: requestingUserId,
+      actorUsername: share.granteeUsername,
+      ownerUserId: share.ownerUserId,
+      notifyOnUpload: share.notifyOnUpload,
+      notifyOnDelete: share.notifyOnDelete,
+      notifyOnModify: share.notifyOnModify,
+      notifyChannels,
+      notifyRateLimits,
+    });
 
     return { accessToken, expiresIn: ACCESS_JWT_TTL_SECONDS, resourceType, resourceId, permissions };
   }
@@ -61,7 +73,17 @@ export class AccessService {
   async issuePublicLinkAccessToken(token: string): Promise<AccessTokenResponse> {
     const link = await this.links.resolve(token);
     const permissions = this.permissionsFromLink(link);
-    const accessToken = this.mintAccessToken(link.resourceType, link.resourceId, permissions);
+    const notifyChannels = this.parseChannels(link.notifyChannels);
+    const notifyRateLimits = this.parseRateLimits(link.notifyRateLimits);
+    const accessToken = this.mintAccessToken(link.resourceType, link.resourceId, permissions, {
+      shareId: link.id,
+      ownerUserId: link.ownerUserId,
+      notifyOnUpload: link.notifyOnUpload,
+      notifyOnDelete: link.notifyOnDelete,
+      notifyOnModify: link.notifyOnModify,
+      notifyChannels,
+      notifyRateLimits,
+    });
 
     return {
       accessToken,
@@ -76,16 +98,45 @@ export class AccessService {
     resourceType: string,
     resourceId: string,
     permissions: Permissions,
+    extra: {
+      shareId?: string;
+      actorId?: string;
+      actorUsername?: string;
+      ownerUserId: string;
+      notifyOnUpload?: boolean;
+      notifyOnDelete?: boolean;
+      notifyOnModify?: boolean;
+      notifyChannels?: string[];
+      notifyRateLimits?: Record<string, number | null>;
+    } = { ownerUserId: '' },
   ): string {
     const secret = process.env['SHARING_JWT_SECRET'];
     if (!secret) throw new InternalServerErrorException('Sharing JWT secret not configured');
 
-    return jwt.sign({ resourceType, permissions }, secret, {
+    return jwt.sign({ resourceType, permissions, ...extra }, secret, {
       algorithm: 'HS256',
       subject: resourceId,
       issuer: 'nexus-sharing',
       expiresIn: ACCESS_JWT_TTL_SECONDS,
     });
+  }
+
+  private parseRateLimits(raw: string): Record<string, number | null> {
+    try {
+      const parsed = JSON.parse(raw);
+      return parsed && typeof parsed === 'object' && !Array.isArray(parsed) ? parsed : {};
+    } catch {
+      return {};
+    }
+  }
+
+  private parseChannels(raw: string): string[] {
+    try {
+      const parsed = JSON.parse(raw);
+      return Array.isArray(parsed) ? parsed : [];
+    } catch {
+      return [];
+    }
   }
 
   private permissionsFromShare(share: Share): Permissions {

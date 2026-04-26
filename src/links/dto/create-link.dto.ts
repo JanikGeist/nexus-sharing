@@ -1,4 +1,4 @@
-import { IsBoolean, IsDateString, IsIn, IsOptional, IsString, IsUUID, MaxLength } from 'class-validator';
+import { IsArray, IsBoolean, IsDateString, IsIn, IsObject, IsOptional, IsString, IsUUID, MaxLength } from 'class-validator';
 
 export class CreateLinkDto {
   @IsString()
@@ -24,4 +24,25 @@ export class CreateLinkDto {
   @IsOptional()
   @IsDateString()
   expiresAt?: string;
+
+  @IsOptional()
+  @IsBoolean()
+  notifyOnUpload?: boolean;
+
+  @IsOptional()
+  @IsBoolean()
+  notifyOnDelete?: boolean;
+
+  @IsOptional()
+  @IsBoolean()
+  notifyOnModify?: boolean;
+
+  @IsOptional()
+  @IsArray()
+  @IsString({ each: true })
+  notifyChannels?: string[];
+
+  @IsOptional()
+  @IsObject()
+  notifyRateLimits?: Record<string, number | null>;
 }

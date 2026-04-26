@@ -1,0 +1,5 @@
+ALTER TABLE `shares`
+  ADD COLUMN `notify_on_upload` TINYINT(1) NOT NULL DEFAULT 0,
+  ADD COLUMN `notify_on_delete` TINYINT(1) NOT NULL DEFAULT 1,
+  ADD COLUMN `notify_on_modify` TINYINT(1) NOT NULL DEFAULT 0,
+  ADD COLUMN `notify_channels`  VARCHAR(1000) NOT NULL DEFAULT '[]';
