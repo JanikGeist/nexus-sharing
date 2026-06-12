@@ -90,14 +90,24 @@ describe('AccessService', () => {
       expect(result.resourceType).toBe('file');
       expect(result.resourceId).toBe('file-uuid-1');
       expect(result.expiresIn).toBe(300);
-      expect(result.permissions).toEqual({ read: true, write: false, delete: false, modify: false });
+      expect(result.permissions).toEqual({
+        read: true,
+        write: false,
+        delete: false,
+        modify: false,
+      });
 
       const decoded = jwt.verify(result.accessToken, SHARING_SECRET, {
         issuer: 'nexus-sharing',
       }) as jwt.JwtPayload;
       expect(decoded['sub']).toBe('file-uuid-1');
       expect(decoded['resourceType']).toBe('file');
-      expect(decoded['permissions']).toEqual({ read: true, write: false, delete: false, modify: false });
+      expect(decoded['permissions']).toEqual({
+        read: true,
+        write: false,
+        delete: false,
+        modify: false,
+      });
     });
 
     it('reflects write/delete/modify permissions from the share', async () => {

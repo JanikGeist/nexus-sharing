@@ -31,8 +31,18 @@ export class SharesService {
   private parseShare(share: Share): ParsedShare {
     let notifyChannels: string[] = [];
     let notifyRateLimits: Record<string, number | null> = {};
-    try { const v = JSON.parse(share.notifyChannels); if (Array.isArray(v)) notifyChannels = v; } catch { /* keep default */ }
-    try { const v = JSON.parse(share.notifyRateLimits); if (v && typeof v === 'object' && !Array.isArray(v)) notifyRateLimits = v; } catch { /* keep default */ }
+    try {
+      const v = JSON.parse(share.notifyChannels);
+      if (Array.isArray(v)) notifyChannels = v;
+    } catch {
+      /* keep default */
+    }
+    try {
+      const v = JSON.parse(share.notifyRateLimits);
+      if (v && typeof v === 'object' && !Array.isArray(v)) notifyRateLimits = v;
+    } catch {
+      /* keep default */
+    }
     return { ...share, notifyChannels, notifyRateLimits };
   }
 
@@ -45,48 +55,50 @@ export class SharesService {
 
     const expiresAt = dto.expiresAt ? new Date(dto.expiresAt) : null;
 
-    return this.parseShare(await this.prisma.share.upsert({
-      where: {
-        uq_share_resource_grantee: {
+    return this.parseShare(
+      await this.prisma.share.upsert({
+        where: {
+          uq_share_resource_grantee: {
+            resourceType: dto.resourceType,
+            resourceId: dto.resourceId,
+            granteeUserId: grantee.id,
+          },
+        },
+        create: {
           resourceType: dto.resourceType,
           resourceId: dto.resourceId,
+          ownerUserId,
           granteeUserId: grantee.id,
+          granteeUsername: grantee.username,
+          permRead: true,
+          permWrite: dto.write ?? false,
+          permDelete: dto.delete ?? false,
+          permModify: dto.modify ?? false,
+          expiresAt,
+          revokedAt: null,
+          notifyOnUpload: dto.notifyOnUpload ?? false,
+          notifyOnDelete: dto.notifyOnDelete ?? true,
+          notifyOnModify: dto.notifyOnModify ?? false,
+          notifyChannels: JSON.stringify(dto.notifyChannels ?? []),
+          notifyRateLimits: JSON.stringify(dto.notifyRateLimits ?? {}),
         },
-      },
-      create: {
-        resourceType: dto.resourceType,
-        resourceId: dto.resourceId,
-        ownerUserId,
-        granteeUserId: grantee.id,
-        granteeUsername: grantee.username,
-        permRead: true,
-        permWrite: dto.write ?? false,
-        permDelete: dto.delete ?? false,
-        permModify: dto.modify ?? false,
-        expiresAt,
-        revokedAt: null,
-        notifyOnUpload: dto.notifyOnUpload ?? false,
-        notifyOnDelete: dto.notifyOnDelete ?? true,
-        notifyOnModify: dto.notifyOnModify ?? false,
-        notifyChannels: JSON.stringify(dto.notifyChannels ?? []),
-        notifyRateLimits: JSON.stringify(dto.notifyRateLimits ?? {}),
-      },
-      update: {
-        ownerUserId,
-        granteeUsername: grantee.username,
-        permRead: true,
-        permWrite: dto.write ?? false,
-        permDelete: dto.delete ?? false,
-        permModify: dto.modify ?? false,
-        expiresAt,
-        revokedAt: null,
-        notifyOnUpload: dto.notifyOnUpload ?? false,
-        notifyOnDelete: dto.notifyOnDelete ?? true,
-        notifyOnModify: dto.notifyOnModify ?? false,
-        notifyChannels: JSON.stringify(dto.notifyChannels ?? []),
-        notifyRateLimits: JSON.stringify(dto.notifyRateLimits ?? {}),
-      },
-    }));
+        update: {
+          ownerUserId,
+          granteeUsername: grantee.username,
+          permRead: true,
+          permWrite: dto.write ?? false,
+          permDelete: dto.delete ?? false,
+          permModify: dto.modify ?? false,
+          expiresAt,
+          revokedAt: null,
+          notifyOnUpload: dto.notifyOnUpload ?? false,
+          notifyOnDelete: dto.notifyOnDelete ?? true,
+          notifyOnModify: dto.notifyOnModify ?? false,
+          notifyChannels: JSON.stringify(dto.notifyChannels ?? []),
+          notifyRateLimits: JSON.stringify(dto.notifyRateLimits ?? {}),
+        },
+      }),
+    );
   }
 
   async list(ownerUserId: string, query: ListSharesQueryDto): Promise<SharePage> {
@@ -107,7 +119,10 @@ export class SharesService {
     const hasMore = items.length > limit;
     const page = hasMore ? items.slice(0, limit) : items;
     const lastItem = page[page.length - 1];
-    return { items: page.map(s => this.parseShare(s)), nextCursor: hasMore && lastItem ? lastItem.id : null };
+    return {
+      items: page.map((s) => this.parseShare(s)),
+      nextCursor: hasMore && lastItem ? lastItem.id : null,
+    };
   }
 
   async listGranted(granteeUserId: string, query: ListSharesQueryDto): Promise<SharePage> {
@@ -130,7 +145,10 @@ export class SharesService {
     const hasMore = items.length > limit;
     const page = hasMore ? items.slice(0, limit) : items;
     const lastItem = page[page.length - 1];
-    return { items: page.map(s => this.parseShare(s)), nextCursor: hasMore && lastItem ? lastItem.id : null };
+    return {
+      items: page.map((s) => this.parseShare(s)),
+      nextCursor: hasMore && lastItem ? lastItem.id : null,
+    };
   }
 
   async get(ownerUserId: string, id: string): Promise<ParsedShare> {
@@ -140,22 +158,28 @@ export class SharesService {
   async update(ownerUserId: string, id: string, dto: UpdateShareDto): Promise<ParsedShare> {
     await this.getOwnedShare(ownerUserId, id);
 
-    return this.parseShare(await this.prisma.share.update({
-      where: { id },
-      data: {
-        ...(dto.write !== undefined ? { permWrite: dto.write } : {}),
-        ...(dto.delete !== undefined ? { permDelete: dto.delete } : {}),
-        ...(dto.modify !== undefined ? { permModify: dto.modify } : {}),
-        ...(dto.expiresAt !== undefined
-          ? { expiresAt: dto.expiresAt ? new Date(dto.expiresAt) : null }
-          : {}),
-        ...(dto.notifyOnUpload !== undefined ? { notifyOnUpload: dto.notifyOnUpload } : {}),
-        ...(dto.notifyOnDelete !== undefined ? { notifyOnDelete: dto.notifyOnDelete } : {}),
-        ...(dto.notifyOnModify !== undefined ? { notifyOnModify: dto.notifyOnModify } : {}),
-        ...(dto.notifyChannels !== undefined ? { notifyChannels: JSON.stringify(dto.notifyChannels) } : {}),
-        ...(dto.notifyRateLimits !== undefined ? { notifyRateLimits: JSON.stringify(dto.notifyRateLimits) } : {}),
-      },
-    }));
+    return this.parseShare(
+      await this.prisma.share.update({
+        where: { id },
+        data: {
+          ...(dto.write !== undefined ? { permWrite: dto.write } : {}),
+          ...(dto.delete !== undefined ? { permDelete: dto.delete } : {}),
+          ...(dto.modify !== undefined ? { permModify: dto.modify } : {}),
+          ...(dto.expiresAt !== undefined
+            ? { expiresAt: dto.expiresAt ? new Date(dto.expiresAt) : null }
+            : {}),
+          ...(dto.notifyOnUpload !== undefined ? { notifyOnUpload: dto.notifyOnUpload } : {}),
+          ...(dto.notifyOnDelete !== undefined ? { notifyOnDelete: dto.notifyOnDelete } : {}),
+          ...(dto.notifyOnModify !== undefined ? { notifyOnModify: dto.notifyOnModify } : {}),
+          ...(dto.notifyChannels !== undefined
+            ? { notifyChannels: JSON.stringify(dto.notifyChannels) }
+            : {}),
+          ...(dto.notifyRateLimits !== undefined
+            ? { notifyRateLimits: JSON.stringify(dto.notifyRateLimits) }
+            : {}),
+        },
+      }),
+    );
   }
 
   async revoke(ownerUserId: string, id: string): Promise<void> {

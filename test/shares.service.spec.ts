@@ -9,8 +9,18 @@ import type { Share } from '@prisma/client';
 function parsedShare(share: Share) {
   let notifyChannels: string[] = [];
   let notifyRateLimits: Record<string, number | null> = {};
-  try { const v = JSON.parse(share.notifyChannels); if (Array.isArray(v)) notifyChannels = v; } catch { /* keep default */ }
-  try { const v = JSON.parse(share.notifyRateLimits); if (v && typeof v === 'object' && !Array.isArray(v)) notifyRateLimits = v; } catch { /* keep default */ }
+  try {
+    const v = JSON.parse(share.notifyChannels);
+    if (Array.isArray(v)) notifyChannels = v;
+  } catch {
+    /* keep default */
+  }
+  try {
+    const v = JSON.parse(share.notifyRateLimits);
+    if (v && typeof v === 'object' && !Array.isArray(v)) notifyRateLimits = v;
+  } catch {
+    /* keep default */
+  }
   return { ...share, notifyChannels, notifyRateLimits };
 }
 
@@ -49,7 +59,10 @@ describe('SharesService', () => {
     userResolver = {
       resolveUsername: jest.fn().mockResolvedValue({ id: 'grantee-1', username: 'grantee-user' }),
     } as unknown as jest.Mocked<UserResolverService>;
-    service = new SharesService(prisma as unknown as PrismaService, userResolver as unknown as UserResolverService);
+    service = new SharesService(
+      prisma as unknown as PrismaService,
+      userResolver as unknown as UserResolverService,
+    );
   });
 
   // --- create ---
@@ -134,7 +147,9 @@ describe('SharesService', () => {
     });
 
     it('throws NotFoundException when grantee username does not exist', async () => {
-      userResolver.resolveUsername.mockRejectedValue(new NotFoundException('User "nobody" not found'));
+      userResolver.resolveUsername.mockRejectedValue(
+        new NotFoundException('User "nobody" not found'),
+      );
 
       await expect(
         service.create('owner-1', {

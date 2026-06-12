@@ -63,7 +63,13 @@ export class AccessService {
       notifyRateLimits,
     });
 
-    return { accessToken, expiresIn: ACCESS_JWT_TTL_SECONDS, resourceType, resourceId, permissions };
+    return {
+      accessToken,
+      expiresIn: ACCESS_JWT_TTL_SECONDS,
+      resourceType,
+      resourceId,
+      permissions,
+    };
   }
 
   /**
