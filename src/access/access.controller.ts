@@ -15,10 +15,7 @@ export class AccessController {
    */
   @Post('shares/access-token')
   @UseGuards(ForwardedIdentityGuard)
-  issueShareToken(
-    @CurrentIdentity() identity: Identity,
-    @Body() dto: AccessTokenRequestDto,
-  ) {
+  issueShareToken(@CurrentIdentity() identity: Identity, @Body() dto: AccessTokenRequestDto) {
     return this.access.issueShareAccessToken(identity.userId, dto.resourceType, dto.resourceId);
   }
 

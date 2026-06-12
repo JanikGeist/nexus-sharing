@@ -1,9 +1,4 @@
-import {
-  ForbiddenException,
-  GoneException,
-  Injectable,
-  NotFoundException,
-} from '@nestjs/common';
+import { ForbiddenException, GoneException, Injectable, NotFoundException } from '@nestjs/common';
 import { randomBytes } from 'crypto';
 import type { PublicLink } from '@prisma/client';
 import { PrismaService } from '../prisma/prisma.service';
@@ -84,8 +79,12 @@ export class LinksService {
         ...(dto.notifyOnUpload !== undefined ? { notifyOnUpload: dto.notifyOnUpload } : {}),
         ...(dto.notifyOnDelete !== undefined ? { notifyOnDelete: dto.notifyOnDelete } : {}),
         ...(dto.notifyOnModify !== undefined ? { notifyOnModify: dto.notifyOnModify } : {}),
-        ...(dto.notifyChannels !== undefined ? { notifyChannels: JSON.stringify(dto.notifyChannels) } : {}),
-        ...(dto.notifyRateLimits !== undefined ? { notifyRateLimits: JSON.stringify(dto.notifyRateLimits) } : {}),
+        ...(dto.notifyChannels !== undefined
+          ? { notifyChannels: JSON.stringify(dto.notifyChannels) }
+          : {}),
+        ...(dto.notifyRateLimits !== undefined
+          ? { notifyRateLimits: JSON.stringify(dto.notifyRateLimits) }
+          : {}),
       },
     });
   }

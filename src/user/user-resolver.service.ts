@@ -16,9 +16,12 @@ export class UserResolverService {
     const token = this.mintDelegationJwt();
     const baseUrl = process.env['NEXUS_USER_INTERNAL_URL'] ?? 'http://nexus-user';
 
-    const res = await fetch(`${baseUrl}/internal/users/lookup?username=${encodeURIComponent(username)}`, {
-      headers: { Authorization: `Bearer ${token}` },
-    });
+    const res = await fetch(
+      `${baseUrl}/internal/users/lookup?username=${encodeURIComponent(username)}`,
+      {
+        headers: { Authorization: `Bearer ${token}` },
+      },
+    );
 
     if (res.status === 404) {
       throw new NotFoundException(`User "${username}" not found`);
