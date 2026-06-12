@@ -10,8 +10,7 @@ export function isAdmin(identity: Identity): boolean {
 }
 
 /**
- * Parses the X-User-Roles header. Traefik JWT plugin can inject the roles claim
- * in different formats depending on the JWT library used:
+ * Parses the X-Auth-Request-Groups header injected via oauth2-proxy. Formats seen:
  *   - JSON array:              '["ROLE_ADMIN","ROLE_USER"]'
  *   - Go fmt.Sprint of slice:  '[ROLE_ADMIN ROLE_USER]'
  *   - Comma-separated:         'ROLE_ADMIN,ROLE_USER'
@@ -40,5 +39,8 @@ export function parseRolesHeader(header: string): string[] {
 }
 
 function filterRoles(roles: string[]): string[] {
-  return roles.filter((r) => r.startsWith('ROLE_'));
+  // oauth2-proxy prefixes Keycloak realm roles with "role:" in the groups header.
+  return roles
+    .map((r) => (r.startsWith('role:') ? r.slice(5) : r))
+    .filter((r) => r.startsWith('ROLE_'));
 }

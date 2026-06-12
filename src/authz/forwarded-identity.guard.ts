@@ -4,7 +4,7 @@ import type { Identity } from './identity';
 import { parseRolesHeader } from './identity';
 
 /**
- * Reads X-User-* headers injected by the Traefik JWT plugin and attaches
+ * Reads X-Auth-Request-* headers injected by Traefik forwardAuth (oauth2-proxy) and attaches
  * the parsed identity to the request. Must be used on all JWT-protected routes.
  * External spoofing is prevented by Traefik's strip-user-headers middleware.
  */
@@ -13,17 +13,17 @@ export class ForwardedIdentityGuard implements CanActivate {
   canActivate(ctx: ExecutionContext): boolean {
     const req = ctx.switchToHttp().getRequest<Request & { identity: Identity }>();
 
-    const userId = req.headers['x-user-id'];
+    const userId = req.headers['x-auth-request-user'];
     if (!userId || typeof userId !== 'string' || userId === '') {
       throw new UnauthorizedException('Missing identity headers');
     }
 
     const email =
-      typeof req.headers['x-user-email'] === 'string' ? req.headers['x-user-email'] : '';
+      typeof req.headers['x-auth-request-email'] === 'string' ? req.headers['x-auth-request-email'] : '';
     const username =
-      typeof req.headers['x-user-username'] === 'string' ? req.headers['x-user-username'] : '';
+      typeof req.headers['x-auth-request-preferred-username'] === 'string' ? req.headers['x-auth-request-preferred-username'] : '';
     const rolesHeader =
-      typeof req.headers['x-user-roles'] === 'string' ? req.headers['x-user-roles'] : '';
+      typeof req.headers['x-auth-request-groups'] === 'string' ? req.headers['x-auth-request-groups'] : '';
 
     req.identity = {
       userId,
