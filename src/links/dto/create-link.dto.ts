@@ -58,6 +58,6 @@ export class CreateLinkDto {
 
   @IsOptional()
   @IsString()
-  @MaxLength(1000)
+  @MaxLength(10000)
   message?: string;
 }
