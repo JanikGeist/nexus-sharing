@@ -1,0 +1,3 @@
+ALTER TABLE `public_links` MODIFY COLUMN `message` TEXT NULL;
+
+ALTER TABLE `shares` MODIFY COLUMN `message` TEXT NULL;
