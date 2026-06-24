@@ -55,4 +55,9 @@ export class CreateLinkDto {
   @IsOptional()
   @IsObject()
   notifyRateLimits?: Record<string, number | null>;
+
+  @IsOptional()
+  @IsString()
+  @MaxLength(1000)
+  message?: string;
 }

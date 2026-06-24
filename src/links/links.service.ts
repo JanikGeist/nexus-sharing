@@ -34,6 +34,7 @@ export class LinksService {
         notifyOnModify: dto.notifyOnModify ?? false,
         notifyChannels: JSON.stringify(dto.notifyChannels ?? []),
         notifyRateLimits: JSON.stringify(dto.notifyRateLimits ?? {}),
+        message: dto.message ?? null,
         expiresAt,
       },
     });
@@ -85,6 +86,7 @@ export class LinksService {
         ...(dto.notifyRateLimits !== undefined
           ? { notifyRateLimits: JSON.stringify(dto.notifyRateLimits) }
           : {}),
+        ...(dto.message !== undefined ? { message: dto.message || null } : {}),
       },
     });
   }
