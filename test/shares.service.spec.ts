@@ -41,6 +41,7 @@ function makeShare(overrides: Partial<Share> = {}): Share {
     notifyOnModify: false,
     notifyChannels: '[]',
     notifyRateLimits: '{}',
+    message: null,
     expiresAt: null,
     createdAt: new Date('2026-01-01'),
     updatedAt: new Date('2026-01-01'),
@@ -178,6 +179,43 @@ describe('SharesService', () => {
         }),
       );
     });
+
+    it('persists the message when provided', async () => {
+      const share = makeShare({ message: 'Here are the photos' });
+      prisma.share.upsert.mockResolvedValue(share);
+
+      const result = await service.create('owner-1', {
+        resourceType: 'file',
+        resourceId: 'file-uuid-1',
+        granteeUsername: 'grantee-user',
+        message: 'Here are the photos',
+      });
+
+      expect(result.message).toBe('Here are the photos');
+      expect(prisma.share.upsert).toHaveBeenCalledWith(
+        expect.objectContaining({
+          create: expect.objectContaining({ message: 'Here are the photos' }),
+          update: expect.objectContaining({ message: 'Here are the photos' }),
+        }),
+      );
+    });
+
+    it('defaults message to null when omitted', async () => {
+      const share = makeShare();
+      prisma.share.upsert.mockResolvedValue(share);
+
+      await service.create('owner-1', {
+        resourceType: 'file',
+        resourceId: 'file-uuid-1',
+        granteeUsername: 'grantee-user',
+      });
+
+      expect(prisma.share.upsert).toHaveBeenCalledWith(
+        expect.objectContaining({
+          create: expect.objectContaining({ message: null }),
+        }),
+      );
+    });
   });
 
   // --- get ---
@@ -269,6 +307,35 @@ describe('SharesService', () => {
 
       const result = await service.update('owner-1', 'share-1', { write: true });
       expect(result.permWrite).toBe(true);
+    });
+
+    it('updates the message', async () => {
+      const share = makeShare();
+      prisma.share.findFirst.mockResolvedValue(share);
+      prisma.share.update.mockResolvedValue({ ...share, message: 'Updated note' });
+
+      const result = await service.update('owner-1', 'share-1', { message: 'Updated note' });
+
+      expect(result.message).toBe('Updated note');
+      expect(prisma.share.update).toHaveBeenCalledWith(
+        expect.objectContaining({
+          data: expect.objectContaining({ message: 'Updated note' }),
+        }),
+      );
+    });
+
+    it('clears the message when given an empty string', async () => {
+      const share = makeShare({ message: 'old' });
+      prisma.share.findFirst.mockResolvedValue(share);
+      prisma.share.update.mockResolvedValue({ ...share, message: null });
+
+      await service.update('owner-1', 'share-1', { message: '' });
+
+      expect(prisma.share.update).toHaveBeenCalledWith(
+        expect.objectContaining({
+          data: expect.objectContaining({ message: null }),
+        }),
+      );
     });
 
     it('throws ForbiddenException when caller is not the owner', async () => {

@@ -1,4 +1,12 @@
-import { IsArray, IsBoolean, IsDateString, IsObject, IsOptional, IsString } from 'class-validator';
+import {
+  IsArray,
+  IsBoolean,
+  IsDateString,
+  IsObject,
+  IsOptional,
+  IsString,
+  MaxLength,
+} from 'class-validator';
 
 export class UpdateLinkDto {
   @IsOptional()
@@ -37,4 +45,9 @@ export class UpdateLinkDto {
   @IsOptional()
   @IsObject()
   notifyRateLimits?: Record<string, number | null>;
+
+  @IsOptional()
+  @IsString()
+  @MaxLength(1000)
+  message?: string | null;
 }

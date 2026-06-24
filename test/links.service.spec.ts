@@ -21,6 +21,7 @@ function makeLink(overrides: Partial<PublicLink> = {}): PublicLink {
     notifyOnModify: false,
     notifyChannels: '[]',
     notifyRateLimits: '{}',
+    message: null,
     expiresAt: null,
     createdAt: new Date('2026-01-01'),
     updatedAt: new Date('2026-01-01'),
@@ -73,6 +74,77 @@ describe('LinksService', () => {
       const token = (callArg as { data: { token: string } }).data.token;
       expect(token).toMatch(/^[A-Za-z0-9_-]+$/);
       expect(token.length).toBeGreaterThan(30);
+    });
+
+    it('persists the message when provided', async () => {
+      const link = makeLink({ message: 'Public note' });
+      prisma.publicLink.create.mockResolvedValue(link);
+
+      const result = await service.create('owner-1', {
+        resourceType: 'file',
+        resourceId: 'file-uuid-1',
+        message: 'Public note',
+      });
+
+      expect(result.message).toBe('Public note');
+      expect(prisma.publicLink.create).toHaveBeenCalledWith(
+        expect.objectContaining({
+          data: expect.objectContaining({ message: 'Public note' }),
+        }),
+      );
+    });
+
+    it('defaults message to null when omitted', async () => {
+      const link = makeLink();
+      prisma.publicLink.create.mockResolvedValue(link);
+
+      await service.create('owner-1', { resourceType: 'file', resourceId: 'file-uuid-1' });
+
+      expect(prisma.publicLink.create).toHaveBeenCalledWith(
+        expect.objectContaining({
+          data: expect.objectContaining({ message: null }),
+        }),
+      );
+    });
+  });
+
+  // --- update ---
+
+  describe('update', () => {
+    it('updates the message', async () => {
+      const link = makeLink();
+      prisma.publicLink.findFirst.mockResolvedValue(link);
+      prisma.publicLink.update.mockResolvedValue({ ...link, message: 'New note' });
+
+      const result = await service.update('owner-1', 'link-1', { message: 'New note' });
+
+      expect(result.message).toBe('New note');
+      expect(prisma.publicLink.update).toHaveBeenCalledWith(
+        expect.objectContaining({
+          data: expect.objectContaining({ message: 'New note' }),
+        }),
+      );
+    });
+
+    it('clears the message when given an empty string', async () => {
+      const link = makeLink({ message: 'old' });
+      prisma.publicLink.findFirst.mockResolvedValue(link);
+      prisma.publicLink.update.mockResolvedValue({ ...link, message: null });
+
+      await service.update('owner-1', 'link-1', { message: '' });
+
+      expect(prisma.publicLink.update).toHaveBeenCalledWith(
+        expect.objectContaining({
+          data: expect.objectContaining({ message: null }),
+        }),
+      );
+    });
+
+    it('throws ForbiddenException when caller is not the owner', async () => {
+      prisma.publicLink.findFirst.mockResolvedValue(makeLink({ ownerUserId: 'other-owner' }));
+      await expect(service.update('owner-1', 'link-1', { message: 'x' })).rejects.toThrow(
+        ForbiddenException,
+      );
     });
   });
 

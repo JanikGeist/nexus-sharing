@@ -4,6 +4,7 @@ import { LinksService } from './links.service';
 export interface PublicLinkMetadata {
   resourceType: string;
   resourceId: string;
+  message: string | null;
   expiresAt: string | null;
   permissions: {
     read: boolean;
@@ -27,6 +28,7 @@ export class PublicLinksController {
     return {
       resourceType: link.resourceType,
       resourceId: link.resourceId,
+      message: link.message ?? null,
       expiresAt: link.expiresAt ? link.expiresAt.toISOString() : null,
       permissions: {
         read: link.permRead,
