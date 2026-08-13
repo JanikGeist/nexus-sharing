@@ -207,6 +207,29 @@ export class SharesService {
     });
   }
 
+  /**
+   * All active shares for one resource, regardless of owner. Unlike list()/
+   * listGranted(), this is not scoped to the caller's own shares — it backs
+   * the DelegationGuard-protected /internal/shares route, for services (e.g.
+   * nexus-vacations) that need a resource's full membership independent of
+   * who triggered the call. Capped rather than paginated: callers only ever
+   * ask about one resource at a time, and a resource's guest list is small.
+   */
+  async listByResource(resourceType: string, resourceId: string): Promise<ParsedShare[]> {
+    const now = new Date();
+    const items = await this.prisma.share.findMany({
+      where: {
+        resourceType,
+        resourceId,
+        revokedAt: null,
+        OR: [{ expiresAt: null }, { expiresAt: { gt: now } }],
+      },
+      take: 500,
+      orderBy: { createdAt: 'desc' },
+    });
+    return items.map((s) => this.parseShare(s));
+  }
+
   private async getOwnedShare(ownerUserId: string, id: string): Promise<Share> {
     const share = await this.prisma.share.findFirst({ where: { id } });
     if (!share) throw new NotFoundException('Share not found');

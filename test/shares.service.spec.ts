@@ -345,4 +345,39 @@ describe('SharesService', () => {
       );
     });
   });
+
+  // --- listByResource (backs the internal, DelegationGuard-protected route) ---
+
+  describe('listByResource', () => {
+    it('returns active shares for the resource regardless of owner', async () => {
+      const shareA = makeShare({ id: 'share-a', ownerUserId: 'owner-1', resourceType: 'trip' });
+      const shareB = makeShare({ id: 'share-b', ownerUserId: 'owner-2', resourceType: 'trip' });
+      prisma.share.findMany.mockResolvedValue([shareA, shareB]);
+
+      const result = await service.listByResource('trip', 'trip-uuid-1');
+
+      expect(result).toEqual([parsedShare(shareA), parsedShare(shareB)]);
+      expect(prisma.share.findMany).toHaveBeenCalledWith(
+        expect.objectContaining({
+          where: expect.objectContaining({
+            resourceType: 'trip',
+            resourceId: 'trip-uuid-1',
+            revokedAt: null,
+          }),
+        }),
+      );
+    });
+
+    it('is not scoped to a single owner (unlike list())', async () => {
+      prisma.share.findMany.mockResolvedValue([]);
+
+      await service.listByResource('trip', 'trip-uuid-1');
+
+      const call = prisma.share.findMany.mock.calls[0]![0] as {
+        where: Record<string, unknown>;
+      };
+      expect(call.where).not.toHaveProperty('ownerUserId');
+      expect(call.where).not.toHaveProperty('granteeUserId');
+    });
+  });
 });
