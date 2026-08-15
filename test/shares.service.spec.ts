@@ -346,6 +346,70 @@ describe('SharesService', () => {
     });
   });
 
+  // --- listMembersForGrantee (user-authorised co-grantee listing) ---
+
+  describe('listMembersForGrantee', () => {
+    const tripShares = [
+      makeShare({ id: 's-1', ownerUserId: 'owner-1', granteeUserId: 'grantee-1', resourceType: 'trip' }),
+      makeShare({ id: 's-2', ownerUserId: 'owner-1', granteeUserId: 'grantee-2', resourceType: 'trip' }),
+    ];
+
+    it('lets a grantee see the other grantees', async () => {
+      prisma.share.findMany.mockResolvedValue(tripShares);
+
+      const result = await service.listMembersForGrantee('grantee-1', 'trip', 'trip-uuid-1');
+
+      expect(result.map((m) => m.granteeUserId)).toEqual(['grantee-1', 'grantee-2']);
+    });
+
+    it("lets the shares' owner see them too", async () => {
+      prisma.share.findMany.mockResolvedValue(tripShares);
+
+      const result = await service.listMembersForGrantee('owner-1', 'trip', 'trip-uuid-1');
+
+      expect(result).toHaveLength(2);
+    });
+
+    it('denies someone with no share on the resource', async () => {
+      prisma.share.findMany.mockResolvedValue(tripShares);
+
+      await expect(
+        service.listMembersForGrantee('stranger', 'trip', 'trip-uuid-1'),
+      ).rejects.toThrow(ForbiddenException);
+    });
+
+    it('refuses non-collaborative resource types outright', async () => {
+      await expect(
+        service.listMembersForGrantee('grantee-1', 'file', 'file-uuid-1'),
+      ).rejects.toThrow(ForbiddenException);
+      // Rejected before touching the database at all.
+      expect(prisma.share.findMany).not.toHaveBeenCalled();
+    });
+
+    it('returns an empty list (not 403) when the resource has no shares yet', async () => {
+      prisma.share.findMany.mockResolvedValue([]);
+
+      await expect(
+        service.listMembersForGrantee('owner-1', 'trip', 'trip-uuid-1'),
+      ).resolves.toEqual([]);
+    });
+
+    it('withholds notification prefs, expiry and the share message', async () => {
+      prisma.share.findMany.mockResolvedValue([
+        makeShare({ granteeUserId: 'grantee-1', resourceType: 'trip', message: 'private note' }),
+      ]);
+
+      const [member] = await service.listMembersForGrantee('grantee-1', 'trip', 'trip-uuid-1');
+
+      expect(Object.keys(member!).sort()).toEqual([
+        'granteeUserId',
+        'granteeUsername',
+        'id',
+        'permWrite',
+      ]);
+    });
+  });
+
   // --- listByResource (backs the internal, DelegationGuard-protected route) ---
 
   describe('listByResource', () => {
@@ -356,7 +420,21 @@ describe('SharesService', () => {
 
       const result = await service.listByResource('trip', 'trip-uuid-1');
 
-      expect(result).toEqual([parsedShare(shareA), parsedShare(shareB)]);
+      // Same minimal projection as the user-facing path — never the full row.
+      expect(result).toEqual([
+        {
+          id: shareA.id,
+          granteeUserId: shareA.granteeUserId,
+          granteeUsername: shareA.granteeUsername,
+          permWrite: shareA.permWrite,
+        },
+        {
+          id: shareB.id,
+          granteeUserId: shareB.granteeUserId,
+          granteeUsername: shareB.granteeUsername,
+          permWrite: shareB.permWrite,
+        },
+      ]);
       expect(prisma.share.findMany).toHaveBeenCalledWith(
         expect.objectContaining({
           where: expect.objectContaining({

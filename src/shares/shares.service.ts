@@ -6,6 +6,7 @@ import {
 } from '@nestjs/common';
 import type { Share } from '@prisma/client';
 import { PrismaService } from '../prisma/prisma.service';
+import { isCollaborativeResourceType } from './resource-types';
 import type { CreateShareDto } from './dto/create-share.dto';
 import type { UpdateShareDto } from './dto/update-share.dto';
 import type { ListSharesQueryDto } from './dto/list-shares-query.dto';
@@ -19,6 +20,27 @@ export type ParsedShare = Omit<Share, 'notifyChannels' | 'notifyRateLimits'> & {
 export interface SharePage {
   items: ParsedShare[];
   nextCursor: string | null;
+}
+
+/**
+ * Minimal view of a share: who holds it and whether they can write. Everything
+ * else on the row (notification prefs, expiry, the free-text message) is
+ * withheld — membership listings never need it.
+ */
+export interface ShareMember {
+  id: string;
+  granteeUserId: string;
+  granteeUsername: string;
+  permWrite: boolean;
+}
+
+function toShareMember(share: Share): ShareMember {
+  return {
+    id: share.id,
+    granteeUserId: share.granteeUserId,
+    granteeUsername: share.granteeUsername,
+    permWrite: share.permWrite,
+  };
 }
 
 @Injectable()
@@ -208,16 +230,72 @@ export class SharesService {
   }
 
   /**
-   * All active shares for one resource, regardless of owner. Unlike list()/
-   * listGranted(), this is not scoped to the caller's own shares — it backs
-   * the DelegationGuard-protected /internal/shares route, for services (e.g.
-   * nexus-vacations) that need a resource's full membership independent of
-   * who triggered the call. Capped rather than paginated: callers only ever
-   * ask about one resource at a time, and a resource's guest list is small.
+   * The people a resource is shared with, as seen by someone who is themselves
+   * part of it — no service token involved, the caller's own identity
+   * authorises the read.
+   *
+   * Two guards, in order:
+   *  1. The resource type must be collaborative (resource-types.ts). Grantees of
+   *     a file have no business learning who else holds it.
+   *  2. The caller must hold an active share on the resource, or own one of the
+   *     shares on it (which is how a resource's owner qualifies).
+   *
+   * A resource with no shares returns an empty list rather than 403: there is
+   * nothing to disclose, and 403-ing here would break the legitimate case of an
+   * owner opening the roster before inviting anyone.
+   *
+   * Returns a deliberately minimal projection — never the notification
+   * preferences, expiry, or the free-text message on a share.
    */
-  async listByResource(resourceType: string, resourceId: string): Promise<ParsedShare[]> {
+  async listMembersForGrantee(
+    requestingUserId: string,
+    resourceType: string,
+    resourceId: string,
+  ): Promise<ShareMember[]> {
+    if (!isCollaborativeResourceType(resourceType)) {
+      throw new ForbiddenException(
+        `Members of a "${resourceType}" share are not visible to each other`,
+      );
+    }
+
+    const shares = await this.findActiveSharesForResource(resourceType, resourceId);
+    if (shares.length === 0) return [];
+
+    const belongs = shares.some(
+      (s) => s.granteeUserId === requestingUserId || s.ownerUserId === requestingUserId,
+    );
+    if (!belongs) {
+      throw new ForbiddenException('You do not have access to this resource');
+    }
+
+    return shares.map((s) => toShareMember(s));
+  }
+
+  /**
+   * Same underlying rows, for the DelegationGuard-protected /internal/shares
+   * route — used by services that must resolve a resource's membership with no
+   * user in the request at all (notification fan-out triggered by any member,
+   * and revoking a resource's shares when it is deleted).
+   *
+   * Same minimal projection as the user-facing path: callers only need to know
+   * who the members are, never their notification settings or share message.
+   */
+  async listByResource(resourceType: string, resourceId: string): Promise<ShareMember[]> {
+    const shares = await this.findActiveSharesForResource(resourceType, resourceId);
+    return shares.map((s) => toShareMember(s));
+  }
+
+  /**
+   * Active (not revoked, not expired) shares on one resource, regardless of
+   * owner. Capped rather than paginated: callers only ever ask about a single
+   * resource, and a resource's guest list is small.
+   */
+  private async findActiveSharesForResource(
+    resourceType: string,
+    resourceId: string,
+  ): Promise<Share[]> {
     const now = new Date();
-    const items = await this.prisma.share.findMany({
+    return this.prisma.share.findMany({
       where: {
         resourceType,
         resourceId,
@@ -227,7 +305,6 @@ export class SharesService {
       take: 500,
       orderBy: { createdAt: 'desc' },
     });
-    return items.map((s) => this.parseShare(s));
   }
 
   private async getOwnedShare(ownerUserId: string, id: string): Promise<Share> {

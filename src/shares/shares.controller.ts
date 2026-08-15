@@ -18,6 +18,7 @@ import { SharesService } from './shares.service';
 import { CreateShareDto } from './dto/create-share.dto';
 import { UpdateShareDto } from './dto/update-share.dto';
 import { ListSharesQueryDto } from './dto/list-shares-query.dto';
+import { ListMembersQueryDto } from './dto/list-members-query.dto';
 
 @Controller('shares')
 @UseGuards(ForwardedIdentityGuard)
@@ -37,6 +38,20 @@ export class SharesController {
   @Get('granted')
   listGranted(@CurrentIdentity() identity: Identity, @Query() query: ListSharesQueryDto) {
     return this.shares.listGranted(identity.userId, query);
+  }
+
+  /**
+   * Who else a collaborative resource is shared with, authorised by the
+   * caller's own session rather than a service token. Declared before the
+   * `:id` route so "members" is not captured as a share id.
+   */
+  @Get('members')
+  listMembers(@CurrentIdentity() identity: Identity, @Query() query: ListMembersQueryDto) {
+    return this.shares.listMembersForGrantee(
+      identity.userId,
+      query.resourceType,
+      query.resourceId,
+    );
   }
 
   @Get(':id')
