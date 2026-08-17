@@ -47,11 +47,7 @@ export class SharesController {
    */
   @Get('members')
   listMembers(@CurrentIdentity() identity: Identity, @Query() query: ListMembersQueryDto) {
-    return this.shares.listMembersForGrantee(
-      identity.userId,
-      query.resourceType,
-      query.resourceId,
-    );
+    return this.shares.listMembersForGrantee(identity.userId, query.resourceType, query.resourceId);
   }
 
   @Get(':id')

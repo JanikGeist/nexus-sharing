@@ -350,8 +350,18 @@ describe('SharesService', () => {
 
   describe('listMembersForGrantee', () => {
     const tripShares = [
-      makeShare({ id: 's-1', ownerUserId: 'owner-1', granteeUserId: 'grantee-1', resourceType: 'trip' }),
-      makeShare({ id: 's-2', ownerUserId: 'owner-1', granteeUserId: 'grantee-2', resourceType: 'trip' }),
+      makeShare({
+        id: 's-1',
+        ownerUserId: 'owner-1',
+        granteeUserId: 'grantee-1',
+        resourceType: 'trip',
+      }),
+      makeShare({
+        id: 's-2',
+        ownerUserId: 'owner-1',
+        granteeUserId: 'grantee-2',
+        resourceType: 'trip',
+      }),
     ];
 
     it('lets a grantee see the other grantees', async () => {
