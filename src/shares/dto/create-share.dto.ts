@@ -11,7 +11,7 @@ import {
 
 export class CreateShareDto {
   @IsString()
-  @IsIn(['file', 'folder'])
+  @IsIn(['file', 'folder', 'trip'])
   @MaxLength(50)
   resourceType!: string;
 
