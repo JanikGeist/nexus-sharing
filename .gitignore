@@ -2,3 +2,6 @@ node_modules/
 dist/
 .env
 .env.local
+
+# Local .env backups (contain real secrets — never commit)
+.env.bak.*
