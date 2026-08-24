@@ -4,7 +4,7 @@ import { IsIn, IsInt, IsOptional, IsString, IsUUID, Max, Min } from 'class-valid
 export class ListSharesQueryDto {
   @IsOptional()
   @IsString()
-  @IsIn(['file', 'folder', 'trip'])
+  @IsIn(['file', 'folder', 'trip', 'room'])
   resourceType?: string;
 
   @IsOptional()

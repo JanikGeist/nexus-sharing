@@ -7,7 +7,7 @@ import { IsIn, IsString, IsUUID, MaxLength } from 'class-validator';
  */
 export class InternalListSharesQueryDto {
   @IsString()
-  @IsIn(['file', 'folder', 'trip'])
+  @IsIn(['file', 'folder', 'trip', 'room'])
   @MaxLength(50)
   resourceType!: string;
 

@@ -36,6 +36,7 @@ function makeShare(overrides: Partial<Share> = {}): Share {
     permWrite: false,
     permDelete: false,
     permModify: false,
+    permGrant: false,
     notifyOnUpload: false,
     notifyOnDelete: true,
     notifyOnModify: false,
@@ -415,8 +416,269 @@ describe('SharesService', () => {
         'granteeUserId',
         'granteeUsername',
         'id',
+        'permGrant',
         'permWrite',
       ]);
+    });
+  });
+
+  // --- group membership: non-owner granting on group resource types ---
+  //
+  // The whole point of these is the negative cases. permGrant widens who may
+  // administer a roster, and it must widen it on group types ONLY — a grantee
+  // of a file or a trip has to keep being refused exactly as they were before
+  // the column existed.
+
+  describe('group membership', () => {
+    const ROOM = { resourceType: 'room', resourceId: 'room-uuid-1' };
+
+    function roomShare(overrides: Partial<Share> = {}): Share {
+      return makeShare({ resourceType: 'room', resourceId: 'room-uuid-1', ...overrides });
+    }
+
+    describe('create', () => {
+      it('lets a member holding permGrant invite someone', async () => {
+        prisma.share.findMany.mockResolvedValue([
+          roomShare({ id: 'share-a', granteeUserId: 'member-1', permGrant: true }),
+        ]);
+        prisma.share.upsert.mockResolvedValue(roomShare());
+        userResolver.resolveUsername.mockResolvedValue({ id: 'newbie', username: 'newbie' });
+
+        await service.create('member-1', { ...ROOM, granteeUsername: 'newbie' });
+
+        expect(prisma.share.upsert).toHaveBeenCalled();
+      });
+
+      it('stamps a member-made invite with the room owner, not the inviter', async () => {
+        prisma.share.findMany.mockResolvedValue([
+          roomShare({
+            id: 'share-a',
+            ownerUserId: 'owner-1',
+            granteeUserId: 'member-1',
+            permGrant: true,
+          }),
+        ]);
+        prisma.share.upsert.mockResolvedValue(roomShare());
+        userResolver.resolveUsername.mockResolvedValue({ id: 'newbie', username: 'newbie' });
+
+        await service.create('member-1', { ...ROOM, granteeUsername: 'newbie' });
+
+        // Otherwise the roster would end up with two owners of record and the
+        // room's creator could no longer administer the member they invited.
+        expect(prisma.share.upsert).toHaveBeenCalledWith(
+          expect.objectContaining({
+            create: expect.objectContaining({ ownerUserId: 'owner-1' }),
+          }),
+        );
+      });
+
+      it('refuses a member without permGrant', async () => {
+        prisma.share.findMany.mockResolvedValue([
+          roomShare({ granteeUserId: 'member-1', permGrant: false }),
+        ]);
+        userResolver.resolveUsername.mockResolvedValue({ id: 'newbie', username: 'newbie' });
+
+        await expect(
+          service.create('member-1', { ...ROOM, granteeUsername: 'newbie' }),
+        ).rejects.toThrow(ForbiddenException);
+      });
+
+      it('refuses a stranger with no share on the room at all', async () => {
+        prisma.share.findMany.mockResolvedValue([roomShare({ granteeUserId: 'member-1' })]);
+        userResolver.resolveUsername.mockResolvedValue({ id: 'newbie', username: 'newbie' });
+
+        await expect(
+          service.create('outsider', { ...ROOM, granteeUsername: 'newbie' }),
+        ).rejects.toThrow(ForbiddenException);
+      });
+
+      it('lets the first caller establish the roster', async () => {
+        prisma.share.findMany.mockResolvedValue([]);
+        prisma.share.upsert.mockResolvedValue(roomShare());
+        userResolver.resolveUsername.mockResolvedValue({ id: 'newbie', username: 'newbie' });
+
+        await service.create('creator-1', { ...ROOM, granteeUsername: 'newbie' });
+
+        expect(prisma.share.upsert).toHaveBeenCalledWith(
+          expect.objectContaining({
+            create: expect.objectContaining({ ownerUserId: 'creator-1' }),
+          }),
+        );
+      });
+
+      it('does not consult the roster for a file share', async () => {
+        prisma.share.upsert.mockResolvedValue(makeShare());
+
+        await service.create('anyone', {
+          resourceType: 'file',
+          resourceId: 'file-uuid-1',
+          granteeUsername: 'grantee-user',
+        });
+
+        // Unchanged behaviour: sharing never verified the claim for a file, and
+        // adding a lookup here would be cost with no authorization value.
+        expect(prisma.share.findMany).not.toHaveBeenCalled();
+      });
+    });
+
+    describe('revoke', () => {
+      it('lets a permGrant holder remove another member', async () => {
+        prisma.share.findFirst
+          .mockResolvedValueOnce(roomShare({ id: 'share-b', granteeUserId: 'member-2' }))
+          .mockResolvedValueOnce(roomShare({ granteeUserId: 'member-1', permGrant: true }));
+        prisma.share.update.mockResolvedValue(roomShare());
+
+        await service.revoke('member-1', 'share-b');
+
+        expect(prisma.share.update).toHaveBeenCalledWith({
+          where: { id: 'share-b' },
+          data: { revokedAt: expect.any(Date) },
+        });
+      });
+
+      it('lets a member leave by revoking their own share', async () => {
+        prisma.share.findFirst.mockResolvedValue(
+          roomShare({ id: 'share-b', granteeUserId: 'member-2', permGrant: false }),
+        );
+        prisma.share.update.mockResolvedValue(roomShare());
+
+        await service.revoke('member-2', 'share-b');
+
+        expect(prisma.share.update).toHaveBeenCalled();
+      });
+
+      it('does not let a grantee revoke their own share on a file', async () => {
+        prisma.share.findFirst.mockResolvedValue(
+          makeShare({ id: 'share-b', granteeUserId: 'grantee-1' }),
+        );
+
+        // Leaving is a group concept. On a file, removing a share stays the
+        // owner's decision.
+        await expect(service.revoke('grantee-1', 'share-b')).rejects.toThrow(ForbiddenException);
+      });
+
+      it('refuses a member without permGrant removing someone else', async () => {
+        prisma.share.findFirst
+          .mockResolvedValueOnce(roomShare({ id: 'share-b', granteeUserId: 'member-2' }))
+          .mockResolvedValueOnce(roomShare({ granteeUserId: 'member-1', permGrant: false }));
+
+        await expect(service.revoke('member-1', 'share-b')).rejects.toThrow(ForbiddenException);
+      });
+    });
+
+    describe('update', () => {
+      it('lets a permGrant holder edit a share, including their own row', async () => {
+        prisma.share.findFirst
+          .mockResolvedValueOnce(
+            roomShare({ id: 'share-b', granteeUserId: 'member-1', permGrant: true }),
+          )
+          .mockResolvedValueOnce(roomShare({ granteeUserId: 'member-1', permGrant: true }));
+        prisma.share.update.mockResolvedValue(roomShare());
+
+        // permGrant lets you administer the roster, and that includes this row,
+        // so this is allowed — the guard that matters is that `revoke`'s
+        // self-leave path does NOT extend to update.
+        await service.update('member-1', 'share-b', { write: true });
+
+        expect(prisma.share.update).toHaveBeenCalled();
+      });
+
+      it('refuses a plain member editing a share', async () => {
+        prisma.share.findFirst
+          .mockResolvedValueOnce(roomShare({ id: 'share-b', granteeUserId: 'member-2' }))
+          .mockResolvedValueOnce(roomShare({ granteeUserId: 'member-1', permGrant: false }));
+
+        await expect(service.update('member-1', 'share-b', { write: true })).rejects.toThrow(
+          ForbiddenException,
+        );
+      });
+    });
+
+    describe('other resource types are untouched', () => {
+      it.each(['trip', 'file', 'folder'])(
+        'refuses a permGrant holder administering a %s share',
+        async (resourceType) => {
+          prisma.share.findFirst.mockResolvedValue(
+            makeShare({ id: 'share-b', resourceType, granteeUserId: 'member-2' }),
+          );
+
+          await expect(service.revoke('member-1', 'share-b')).rejects.toThrow(ForbiddenException);
+          // The permGrant lookup is group-only, so it is never even reached.
+          expect(prisma.share.findFirst).toHaveBeenCalledTimes(1);
+        },
+      );
+
+      it('still lets the owner administer a trip share', async () => {
+        prisma.share.findFirst.mockResolvedValue(
+          makeShare({ id: 'share-b', resourceType: 'trip', ownerUserId: 'owner-1' }),
+        );
+        prisma.share.update.mockResolvedValue(makeShare());
+
+        await service.revoke('owner-1', 'share-b');
+
+        expect(prisma.share.update).toHaveBeenCalled();
+      });
+    });
+  });
+
+  // --- checkMembership (single-subject authorization for nexus-realtime) ---
+
+  describe('checkMembership', () => {
+    it('reports the resource owner as a member with full rights', async () => {
+      prisma.share.findMany.mockResolvedValue([
+        makeShare({ resourceType: 'room', ownerUserId: 'owner-1', granteeUserId: 'member-1' }),
+      ]);
+
+      // The owner never holds a share of their own, so they would otherwise
+      // read as a non-member of their own room.
+      await expect(service.checkMembership('room', 'room-uuid-1', 'owner-1')).resolves.toEqual({
+        member: true,
+        owner: true,
+        permWrite: true,
+        permGrant: true,
+      });
+    });
+
+    it('reports a grantee with their own flags', async () => {
+      prisma.share.findMany.mockResolvedValue([
+        makeShare({
+          resourceType: 'room',
+          granteeUserId: 'member-1',
+          permWrite: true,
+          permGrant: true,
+        }),
+      ]);
+
+      await expect(service.checkMembership('room', 'room-uuid-1', 'member-1')).resolves.toEqual({
+        member: true,
+        owner: false,
+        permWrite: true,
+        permGrant: true,
+      });
+    });
+
+    it('reports a non-member', async () => {
+      prisma.share.findMany.mockResolvedValue([
+        makeShare({ resourceType: 'room', granteeUserId: 'member-1' }),
+      ]);
+
+      await expect(service.checkMembership('room', 'room-uuid-1', 'outsider')).resolves.toEqual({
+        member: false,
+        owner: false,
+        permWrite: false,
+        permGrant: false,
+      });
+    });
+
+    it('reports a non-member on a resource with no shares at all', async () => {
+      prisma.share.findMany.mockResolvedValue([]);
+
+      await expect(service.checkMembership('room', 'room-uuid-1', 'anyone')).resolves.toEqual({
+        member: false,
+        owner: false,
+        permWrite: false,
+        permGrant: false,
+      });
     });
   });
 
@@ -437,12 +699,14 @@ describe('SharesService', () => {
           granteeUserId: shareA.granteeUserId,
           granteeUsername: shareA.granteeUsername,
           permWrite: shareA.permWrite,
+          permGrant: shareA.permGrant,
         },
         {
           id: shareB.id,
           granteeUserId: shareB.granteeUserId,
           granteeUsername: shareB.granteeUsername,
           permWrite: shareB.permWrite,
+          permGrant: shareB.permGrant,
         },
       ]);
       expect(prisma.share.findMany).toHaveBeenCalledWith(

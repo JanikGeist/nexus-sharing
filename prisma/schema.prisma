@@ -19,6 +19,10 @@ model Share {
   permWrite     Boolean   @default(false) @map("perm_write")
   permDelete    Boolean   @default(false) @map("perm_delete")
   permModify    Boolean   @default(false) @map("perm_modify")
+  /// May this grantee invite others to the resource? Group resource types only
+  /// (see GROUP_RESOURCE_TYPES) — on a file or folder share it stays false,
+  /// because one-to-one delegation has no notion of a member adding members.
+  permGrant     Boolean   @default(false) @map("perm_grant")
   notifyOnUpload Boolean   @default(false) @map("notify_on_upload")
   notifyOnDelete Boolean   @default(true) @map("notify_on_delete")
   notifyOnModify Boolean   @default(false) @map("notify_on_modify")

@@ -17,6 +17,7 @@ function makeShare(overrides: Partial<Share> = {}): Share {
     permWrite: false,
     permDelete: false,
     permModify: false,
+    permGrant: false,
     notifyOnUpload: false,
     notifyOnDelete: true,
     notifyOnModify: false,

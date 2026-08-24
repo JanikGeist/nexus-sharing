@@ -2,6 +2,7 @@ import { Controller, Get, Query, UseGuards } from '@nestjs/common';
 import { DelegationGuard } from '../authz/delegation.guard';
 import { SharesService } from './shares.service';
 import { InternalListSharesQueryDto } from './dto/internal-list-shares-query.dto';
+import { InternalMembershipQueryDto } from './dto/internal-membership-query.dto';
 
 /**
  * Service-to-service only — never routed through Traefik (see nexus-infra's
@@ -18,5 +19,15 @@ export class InternalSharesController {
   @Get()
   list(@Query() query: InternalListSharesQueryDto) {
     return this.shares.listByResource(query.resourceType, query.resourceId);
+  }
+
+  /**
+   * Declared before nothing in particular, but kept distinct from the listing
+   * above because callers use it per request: nexus-realtime authorizes a topic
+   * subscription and every message send through here.
+   */
+  @Get('check')
+  check(@Query() query: InternalMembershipQueryDto) {
+    return this.shares.checkMembership(query.resourceType, query.resourceId, query.userId);
   }
 }
