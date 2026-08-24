@@ -50,6 +50,14 @@ function toShareMember(share: Share): ShareMember {
  * One user's standing on one resource, for services that need to authorize a
  * single person rather than render a roster.
  */
+/** One resource a user holds access to, with what that access allows. */
+export interface GrantedResource {
+  resourceType: string;
+  resourceId: string;
+  permWrite: boolean;
+  permGrant: boolean;
+}
+
 export interface MembershipCheck {
   member: boolean;
   owner: boolean;
@@ -348,6 +356,35 @@ export class SharesService {
       permWrite: share.permWrite,
       permGrant: share.permGrant,
     };
+  }
+
+  /**
+   * Every resource this user currently holds a share on.
+   *
+   * The inverse direction of listByResource, and the one a caller needs to build
+   * "your rooms" without mirroring shares into its own database. Owned resources
+   * are not included — an owner holds no share of their own, so callers that
+   * care must union this with whatever they consider ownership.
+   */
+  async listGrantedTo(userId: string, resourceType?: string): Promise<GrantedResource[]> {
+    const now = new Date();
+    const shares = await this.prisma.share.findMany({
+      where: {
+        granteeUserId: userId,
+        revokedAt: null,
+        OR: [{ expiresAt: null }, { expiresAt: { gt: now } }],
+        ...(resourceType ? { resourceType } : {}),
+      },
+      take: 500,
+      orderBy: { createdAt: 'desc' },
+    });
+
+    return shares.map((s) => ({
+      resourceType: s.resourceType,
+      resourceId: s.resourceId,
+      permWrite: s.permWrite,
+      permGrant: s.permGrant,
+    }));
   }
 
   /**

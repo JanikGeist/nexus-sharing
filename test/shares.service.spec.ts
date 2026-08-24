@@ -621,6 +621,44 @@ describe('SharesService', () => {
     });
   });
 
+  // --- listGrantedTo (backs "your rooms" without mirroring shares) ---
+
+  describe('listGrantedTo', () => {
+    it('projects each active share to its resource and rights', async () => {
+      prisma.share.findMany.mockResolvedValue([
+        makeShare({ resourceType: 'room', resourceId: 'room-1', permGrant: true }),
+        makeShare({ resourceType: 'trip', resourceId: 'trip-1', permWrite: true }),
+      ]);
+
+      await expect(service.listGrantedTo('member-1')).resolves.toEqual([
+        { resourceType: 'room', resourceId: 'room-1', permWrite: false, permGrant: true },
+        { resourceType: 'trip', resourceId: 'trip-1', permWrite: true, permGrant: false },
+      ]);
+    });
+
+    it('narrows to one resource type when asked', async () => {
+      prisma.share.findMany.mockResolvedValue([]);
+
+      await service.listGrantedTo('member-1', 'room');
+
+      expect(prisma.share.findMany).toHaveBeenCalledWith(
+        expect.objectContaining({
+          where: expect.objectContaining({ granteeUserId: 'member-1', resourceType: 'room' }),
+        }),
+      );
+    });
+
+    it('excludes revoked and expired shares', async () => {
+      prisma.share.findMany.mockResolvedValue([]);
+
+      await service.listGrantedTo('member-1');
+
+      const where = prisma.share.findMany.mock.calls[0]![0]!.where!;
+      expect(where.revokedAt).toBeNull();
+      expect(where.OR).toEqual([{ expiresAt: null }, { expiresAt: { gt: expect.any(Date) } }]);
+    });
+  });
+
   // --- checkMembership (single-subject authorization for nexus-realtime) ---
 
   describe('checkMembership', () => {

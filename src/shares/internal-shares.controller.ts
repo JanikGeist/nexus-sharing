@@ -3,6 +3,7 @@ import { DelegationGuard } from '../authz/delegation.guard';
 import { SharesService } from './shares.service';
 import { InternalListSharesQueryDto } from './dto/internal-list-shares-query.dto';
 import { InternalMembershipQueryDto } from './dto/internal-membership-query.dto';
+import { InternalGrantedQueryDto } from './dto/internal-granted-query.dto';
 
 /**
  * Service-to-service only — never routed through Traefik (see nexus-infra's
@@ -29,5 +30,11 @@ export class InternalSharesController {
   @Get('check')
   check(@Query() query: InternalMembershipQueryDto) {
     return this.shares.checkMembership(query.resourceType, query.resourceId, query.userId);
+  }
+
+  /** What one user holds, rather than who holds one resource. */
+  @Get('granted')
+  granted(@Query() query: InternalGrantedQueryDto) {
+    return this.shares.listGrantedTo(query.userId, query.resourceType);
   }
 }
