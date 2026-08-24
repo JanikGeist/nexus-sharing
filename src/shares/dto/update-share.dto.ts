@@ -21,6 +21,14 @@ export class UpdateShareDto {
   @IsBoolean()
   modify?: boolean;
 
+  /**
+   * May the grantee invite further members? Group resource types only — it is
+   * ignored everywhere else, where granting stays the owner's alone.
+   */
+  @IsOptional()
+  @IsBoolean()
+  grant?: boolean;
+
   @IsOptional()
   @IsDateString()
   expiresAt?: string | null;

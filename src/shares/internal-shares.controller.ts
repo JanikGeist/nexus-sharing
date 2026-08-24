@@ -1,7 +1,21 @@
-import { Controller, Get, Query, UseGuards } from '@nestjs/common';
+import {
+  Body,
+  Controller,
+  Delete,
+  Get,
+  HttpCode,
+  HttpStatus,
+  Post,
+  Query,
+  UseGuards,
+} from '@nestjs/common';
 import { DelegationGuard } from '../authz/delegation.guard';
 import { SharesService } from './shares.service';
 import { InternalListSharesQueryDto } from './dto/internal-list-shares-query.dto';
+import { InternalMembershipQueryDto } from './dto/internal-membership-query.dto';
+import { InternalGrantedQueryDto } from './dto/internal-granted-query.dto';
+import { InternalGrantDto } from './dto/internal-grant.dto';
+import { InternalRevokeDto } from './dto/internal-revoke.dto';
 
 /**
  * Service-to-service only — never routed through Traefik (see nexus-infra's
@@ -18,5 +32,37 @@ export class InternalSharesController {
   @Get()
   list(@Query() query: InternalListSharesQueryDto) {
     return this.shares.listByResource(query.resourceType, query.resourceId);
+  }
+
+  /**
+   * Declared before nothing in particular, but kept distinct from the listing
+   * above because callers use it per request: nexus-realtime authorizes a topic
+   * subscription and every message send through here.
+   */
+  @Get('check')
+  check(@Query() query: InternalMembershipQueryDto) {
+    return this.shares.checkMembership(query.resourceType, query.resourceId, query.userId);
+  }
+
+  /** What one user holds, rather than who holds one resource. */
+  @Get('granted')
+  granted(@Query() query: InternalGrantedQueryDto) {
+    return this.shares.listGrantedTo(query.userId, query.resourceType);
+  }
+
+  /**
+   * Grant on behalf of a service that has already authorised the acting user.
+   * Restricted to group resource types (see the DTO): a service must not be
+   * able to mint itself access to somebody's files this way.
+   */
+  @Post()
+  grant(@Body() dto: InternalGrantDto) {
+    return this.shares.grantForService(dto);
+  }
+
+  @Delete()
+  @HttpCode(HttpStatus.NO_CONTENT)
+  revoke(@Body() dto: InternalRevokeDto) {
+    return this.shares.revokeForService(dto.resourceType, dto.resourceId, dto.granteeUserId);
   }
 }
