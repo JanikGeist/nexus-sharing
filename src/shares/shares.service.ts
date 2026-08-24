@@ -10,6 +10,7 @@ import { isCollaborativeResourceType, isGroupResourceType } from './resource-typ
 import type { CreateShareDto } from './dto/create-share.dto';
 import type { UpdateShareDto } from './dto/update-share.dto';
 import type { ListSharesQueryDto } from './dto/list-shares-query.dto';
+import type { InternalGrantDto } from './dto/internal-grant.dto';
 import { UserResolverService } from '../user/user-resolver.service';
 
 export type ParsedShare = Omit<Share, 'notifyChannels' | 'notifyRateLimits'> & {
@@ -356,6 +357,84 @@ export class SharesService {
       permWrite: share.permWrite,
       permGrant: share.permGrant,
     };
+  }
+
+  /**
+   * Grants access on behalf of a service that has already authorised it.
+   *
+   * Deliberately not `create`: that infers the owner from the caller, which is
+   * right for a person asserting they own a file and wrong here. A chat room's
+   * owner is known to nexus-realtime and unknowable to this service, so it is
+   * passed in — otherwise whoever granted first would become the owner of
+   * record for a room they may have had nothing to do with.
+   *
+   * The calling service is trusted to have checked that the acting user may
+   * grant at all; DelegationGuard plus ALLOWED_CALLERS is what makes that
+   * trustworthy.
+   */
+  async grantForService(dto: InternalGrantDto): Promise<ParsedShare> {
+    const grantee = dto.granteeUserId
+      ? { id: dto.granteeUserId, username: dto.granteeUsername ?? '' }
+      : await this.userResolver.resolveUsername(dto.granteeUsername ?? '');
+
+    if (grantee.id === dto.ownerUserId) {
+      throw new BadRequestException('The resource owner already has access');
+    }
+
+    const permissions = {
+      permRead: true,
+      permWrite: dto.write ?? true,
+      permGrant: dto.grant ?? false,
+      permDelete: false,
+      permModify: false,
+    };
+
+    return this.parseShare(
+      await this.prisma.share.upsert({
+        where: {
+          uq_share_resource_grantee: {
+            resourceType: dto.resourceType,
+            resourceId: dto.resourceId,
+            granteeUserId: grantee.id,
+          },
+        },
+        create: {
+          resourceType: dto.resourceType,
+          resourceId: dto.resourceId,
+          ownerUserId: dto.ownerUserId,
+          granteeUserId: grantee.id,
+          granteeUsername: grantee.username,
+          ...permissions,
+          revokedAt: null,
+        },
+        // Re-granting someone previously removed clears revokedAt, so an invite
+        // after a kick works rather than silently doing nothing.
+        update: {
+          ownerUserId: dto.ownerUserId,
+          ...(grantee.username ? { granteeUsername: grantee.username } : {}),
+          ...permissions,
+          revokedAt: null,
+        },
+      }),
+    );
+  }
+
+  /**
+   * Revokes one grantee's access, for a service that has authorised it.
+   *
+   * Idempotent: revoking someone who is already gone is not an error, because
+   * the caller's intent — that this person no longer has access — is satisfied
+   * either way.
+   */
+  async revokeForService(
+    resourceType: string,
+    resourceId: string,
+    granteeUserId: string,
+  ): Promise<void> {
+    await this.prisma.share.updateMany({
+      where: { resourceType, resourceId, granteeUserId, revokedAt: null },
+      data: { revokedAt: new Date() },
+    });
   }
 
   /**

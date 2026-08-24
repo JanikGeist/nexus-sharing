@@ -621,6 +621,115 @@ describe('SharesService', () => {
     });
   });
 
+  // --- grantForService / revokeForService (service-authorised, explicit owner) ---
+
+  describe('grantForService', () => {
+    const GRANT = {
+      resourceType: 'room',
+      resourceId: 'room-uuid-1',
+      ownerUserId: 'owner-1',
+      granteeUsername: 'grantee-user',
+    };
+
+    it('stamps the owner the caller supplied, not the acting user', async () => {
+      prisma.share.upsert.mockResolvedValue(makeShare());
+
+      await service.grantForService(GRANT);
+
+      // Otherwise whoever granted first would become owner of record for a room
+      // they may have had nothing to do with.
+      expect(prisma.share.upsert).toHaveBeenCalledWith(
+        expect.objectContaining({
+          create: expect.objectContaining({ ownerUserId: 'owner-1' }),
+        }),
+      );
+    });
+
+    it('defaults a room member to write but not grant', async () => {
+      prisma.share.upsert.mockResolvedValue(makeShare());
+
+      await service.grantForService(GRANT);
+
+      expect(prisma.share.upsert).toHaveBeenCalledWith(
+        expect.objectContaining({
+          create: expect.objectContaining({ permWrite: true, permGrant: false }),
+        }),
+      );
+    });
+
+    it('honours an explicit grant flag', async () => {
+      prisma.share.upsert.mockResolvedValue(makeShare());
+
+      await service.grantForService({ ...GRANT, grant: true });
+
+      expect(prisma.share.upsert).toHaveBeenCalledWith(
+        expect.objectContaining({
+          create: expect.objectContaining({ permGrant: true }),
+        }),
+      );
+    });
+
+    it('clears revokedAt, so re-inviting someone removed works', async () => {
+      prisma.share.upsert.mockResolvedValue(makeShare());
+
+      await service.grantForService(GRANT);
+
+      expect(prisma.share.upsert).toHaveBeenCalledWith(
+        expect.objectContaining({
+          update: expect.objectContaining({ revokedAt: null }),
+        }),
+      );
+    });
+
+    it('takes a grantee id without a username lookup', async () => {
+      prisma.share.upsert.mockResolvedValue(makeShare());
+
+      await service.grantForService({
+        ...GRANT,
+        granteeUsername: undefined,
+        granteeUserId: 'grantee-1',
+      });
+
+      expect(userResolver.resolveUsername).not.toHaveBeenCalled();
+    });
+
+    it('refuses granting the owner access to their own resource', async () => {
+      userResolver.resolveUsername.mockResolvedValue({
+        id: 'owner-1',
+        username: 'owner-user',
+      });
+
+      await expect(service.grantForService(GRANT)).rejects.toThrow(BadRequestException);
+    });
+  });
+
+  describe('revokeForService', () => {
+    it('revokes the active share for that grantee', async () => {
+      prisma.share.updateMany.mockResolvedValue({ count: 1 });
+
+      await service.revokeForService('room', 'room-uuid-1', 'grantee-1');
+
+      expect(prisma.share.updateMany).toHaveBeenCalledWith({
+        where: {
+          resourceType: 'room',
+          resourceId: 'room-uuid-1',
+          granteeUserId: 'grantee-1',
+          revokedAt: null,
+        },
+        data: { revokedAt: expect.any(Date) },
+      });
+    });
+
+    it('is idempotent when nobody matches', async () => {
+      prisma.share.updateMany.mockResolvedValue({ count: 0 });
+
+      // The caller's intent — this person has no access — is satisfied either way.
+      await expect(
+        service.revokeForService('room', 'room-uuid-1', 'ghost'),
+      ).resolves.toBeUndefined();
+    });
+  });
+
   // --- listGrantedTo (backs "your rooms" without mirroring shares) ---
 
   describe('listGrantedTo', () => {
