@@ -11,9 +11,7 @@ import {
   Query,
   UseGuards,
 } from '@nestjs/common';
-import { ForwardedIdentityGuard } from '../authz/forwarded-identity.guard';
-import { CurrentIdentity } from '../authz/identity.decorator';
-import type { Identity } from '../authz/identity';
+import { CurrentIdentity, ForwardedIdentityGuard, type Identity } from '@janikgeist/nexus-authz';
 import { LinksService } from './links.service';
 import { CreateLinkDto } from './dto/create-link.dto';
 import { UpdateLinkDto } from './dto/update-link.dto';

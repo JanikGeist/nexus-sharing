@@ -11,9 +11,7 @@ import {
   Query,
   UseGuards,
 } from '@nestjs/common';
-import { ForwardedIdentityGuard } from '../authz/forwarded-identity.guard';
-import { CurrentIdentity } from '../authz/identity.decorator';
-import type { Identity } from '../authz/identity';
+import { CurrentIdentity, ForwardedIdentityGuard, type Identity } from '@janikgeist/nexus-authz';
 import { SharesService } from './shares.service';
 import { CreateShareDto } from './dto/create-share.dto';
 import { UpdateShareDto } from './dto/update-share.dto';
