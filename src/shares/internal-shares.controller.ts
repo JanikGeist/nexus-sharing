@@ -9,7 +9,7 @@ import {
   Query,
   UseGuards,
 } from '@nestjs/common';
-import { DelegationGuard } from '../authz/delegation.guard';
+import { DelegationGuard } from '@janikgeist/nexus-authz';
 import { SharesService } from './shares.service';
 import { InternalListSharesQueryDto } from './dto/internal-list-shares-query.dto';
 import { InternalMembershipQueryDto } from './dto/internal-membership-query.dto';
