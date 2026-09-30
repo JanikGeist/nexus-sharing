@@ -239,4 +239,17 @@ describe('LinksService', () => {
       await expect(service.get('owner-1', 'link-1')).rejects.toThrow(ForbiddenException);
     });
   });
+
+  describe('revokeAllForResource', () => {
+    it('revokes every active link to the resource', async () => {
+      prisma.publicLink.updateMany.mockResolvedValue({ count: 3 });
+
+      await expect(service.revokeAllForResource('file', 'file-1')).resolves.toBe(3);
+
+      expect(prisma.publicLink.updateMany).toHaveBeenCalledWith({
+        where: { resourceType: 'file', resourceId: 'file-1', revokedAt: null },
+        data: { revokedAt: expect.any(Date) },
+      });
+    });
+  });
 });
