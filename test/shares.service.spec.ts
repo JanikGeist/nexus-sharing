@@ -794,6 +794,34 @@ describe('SharesService', () => {
     });
   });
 
+  describe('revokeAllForResource', () => {
+    it('ends every active share on the resource and announces each', async () => {
+      prisma.share.findMany.mockResolvedValue([
+        makeShare({ id: 's1', granteeUserId: 'g1' }),
+        makeShare({ id: 's2', granteeUserId: 'g2' }),
+      ]);
+
+      await expect(service.revokeAllForResource('file', 'file-uuid-1')).resolves.toBe(2);
+
+      expect(prisma.share.findMany).toHaveBeenCalledWith({
+        where: { resourceType: 'file', resourceId: 'file-uuid-1', revokedAt: null },
+      });
+      expect(prisma.share.updateMany).toHaveBeenCalledWith({
+        where: { id: { in: ['s1', 's2'] } },
+        data: { revokedAt: expect.any(Date) },
+      });
+      expect(enqueueEvent.mock.calls.map((c) => c[1].userId)).toEqual(['g1', 'g2']);
+    });
+
+    it('is a no-op when nothing is active', async () => {
+      prisma.share.findMany.mockResolvedValue([]);
+
+      await expect(service.revokeAllForResource('file', 'gone')).resolves.toBe(0);
+      expect(prisma.share.updateMany).not.toHaveBeenCalled();
+      expect(enqueueEvent).not.toHaveBeenCalled();
+    });
+  });
+
   // --- listGrantedTo (backs "your rooms" without mirroring shares) ---
 
   describe('listGrantedTo', () => {

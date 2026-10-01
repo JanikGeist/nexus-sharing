@@ -96,6 +96,15 @@ export class LinksService {
     await this.prisma.publicLink.update({ where: { id }, data: { revokedAt: new Date() } });
   }
 
+  /** Revokes every active link to a resource that no longer exists. Returns how many. */
+  async revokeAllForResource(resourceType: string, resourceId: string): Promise<number> {
+    const { count } = await this.prisma.publicLink.updateMany({
+      where: { resourceType, resourceId, revokedAt: null },
+      data: { revokedAt: new Date() },
+    });
+    return count;
+  }
+
   /**
    * Resolves a public link token.
    * Throws NotFoundException if the token does not exist or has been revoked.

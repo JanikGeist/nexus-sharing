@@ -488,6 +488,28 @@ export class SharesService {
   }
 
   /**
+   * Revokes every active share on a resource that no longer exists (e.g. a file
+   * nexus-files hard-deleted), announcing each one like any other revocation.
+   * Idempotent: a second call finds nothing active. Returns how many ended.
+   */
+  async revokeAllForResource(resourceType: string, resourceId: string): Promise<number> {
+    return this.prisma.$transaction(async (tx) => {
+      const active = await tx.share.findMany({
+        where: { resourceType, resourceId, revokedAt: null },
+      });
+      if (active.length === 0) return 0;
+      await tx.share.updateMany({
+        where: { id: { in: active.map((s) => s.id) } },
+        data: { revokedAt: new Date() },
+      });
+      for (const share of active) {
+        await this.outbox.enqueueEvent(SHARE_REVOKED, shareEvent(share), { tx });
+      }
+      return active.length;
+    });
+  }
+
+  /**
    * Every resource this user currently holds a share on.
    *
    * The inverse direction of listByResource, and the one a caller needs to build
