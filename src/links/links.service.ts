@@ -96,6 +96,12 @@ export class LinksService {
     await this.prisma.publicLink.update({ where: { id }, data: { revokedAt: new Date() } });
   }
 
+  /** Deletes every link a deleted user created. Returns how many. */
+  async removeAllForUser(userId: string): Promise<number> {
+    const { count } = await this.prisma.publicLink.deleteMany({ where: { ownerUserId: userId } });
+    return count;
+  }
+
   /** Revokes every active link to a resource that no longer exists. Returns how many. */
   async revokeAllForResource(resourceType: string, resourceId: string): Promise<number> {
     const { count } = await this.prisma.publicLink.updateMany({

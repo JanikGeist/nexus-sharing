@@ -794,6 +794,28 @@ describe('SharesService', () => {
     });
   });
 
+  describe('removeAllForUser', () => {
+    it('announces the active shares, then deletes every share the user owned or held', async () => {
+      prisma.share.findMany.mockResolvedValue([
+        makeShare({ id: 's1', ownerUserId: 'gone', granteeUserId: 'g1' }),
+        makeShare({ id: 's2', ownerUserId: 'o2', granteeUserId: 'gone' }),
+      ]);
+      prisma.share.deleteMany.mockResolvedValue({ count: 3 });
+
+      await expect(service.removeAllForUser('gone')).resolves.toBe(3);
+
+      const involving = { OR: [{ ownerUserId: 'gone' }, { granteeUserId: 'gone' }] };
+      expect(prisma.share.findMany).toHaveBeenCalledWith({
+        where: { ...involving, revokedAt: null },
+      });
+      expect(enqueueEvent.mock.calls.map((c) => [c[0], c[1].shareId])).toEqual([
+        ['sharing.share.revoked', 's1'],
+        ['sharing.share.revoked', 's2'],
+      ]);
+      expect(prisma.share.deleteMany).toHaveBeenCalledWith({ where: involving });
+    });
+  });
+
   describe('revokeAllForResource', () => {
     it('ends every active share on the resource and announces each', async () => {
       prisma.share.findMany.mockResolvedValue([

@@ -240,6 +240,18 @@ describe('LinksService', () => {
     });
   });
 
+  describe('removeAllForUser', () => {
+    it('deletes every link the user created', async () => {
+      prisma.publicLink.deleteMany.mockResolvedValue({ count: 2 });
+
+      await expect(service.removeAllForUser('gone')).resolves.toBe(2);
+
+      expect(prisma.publicLink.deleteMany).toHaveBeenCalledWith({
+        where: { ownerUserId: 'gone' },
+      });
+    });
+  });
+
   describe('revokeAllForResource', () => {
     it('revokes every active link to the resource', async () => {
       prisma.publicLink.updateMany.mockResolvedValue({ count: 3 });
