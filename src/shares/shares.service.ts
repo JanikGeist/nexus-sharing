@@ -4,7 +4,8 @@ import {
   Injectable,
   NotFoundException,
 } from '@nestjs/common';
-import type { Share } from '@prisma/client';
+import type { Prisma, Share } from '@prisma/client';
+import { OutboxService } from '@janikgeist/nexus-messaging';
 import { PrismaService } from '../prisma/prisma.service';
 import { isCollaborativeResourceType, isGroupResourceType } from './resource-types';
 import type { CreateShareDto } from './dto/create-share.dto';
@@ -59,6 +60,33 @@ export interface GrantedResource {
   permGrant: boolean;
 }
 
+/**
+ * Payload of `sharing.share.granted` / `sharing.share.revoked`, published
+ * whenever someone gains or loses access to a resource. Consumers (e.g.
+ * nexus-realtime) react to membership changes without polling.
+ */
+export interface ShareEventData {
+  shareId: string;
+  resourceType: string;
+  resourceId: string;
+  ownerUserId: string;
+  /** The grantee who gained or lost access. */
+  userId: string;
+}
+
+export const SHARE_GRANTED = 'sharing.share.granted';
+export const SHARE_REVOKED = 'sharing.share.revoked';
+
+function shareEvent(share: Share): ShareEventData {
+  return {
+    shareId: share.id,
+    resourceType: share.resourceType,
+    resourceId: share.resourceId,
+    ownerUserId: share.ownerUserId,
+    userId: share.granteeUserId,
+  };
+}
+
 export interface MembershipCheck {
   member: boolean;
   owner: boolean;
@@ -71,7 +99,17 @@ export class SharesService {
   constructor(
     private readonly prisma: PrismaService,
     private readonly userResolver: UserResolverService,
+    private readonly outbox: OutboxService,
   ) {}
+
+  /** Writes the share and its event in one transaction, so neither exists without the other. */
+  private grant(write: (tx: Prisma.TransactionClient) => Promise<Share>): Promise<Share> {
+    return this.prisma.$transaction(async (tx) => {
+      const share = await write(tx);
+      await this.outbox.enqueueEvent(SHARE_GRANTED, shareEvent(share), { tx });
+      return share;
+    });
+  }
 
   private parseShare(share: Share): ParsedShare {
     let notifyChannels: string[] = [];
@@ -103,52 +141,54 @@ export class SharesService {
     const expiresAt = dto.expiresAt ? new Date(dto.expiresAt) : null;
 
     return this.parseShare(
-      await this.prisma.share.upsert({
-        where: {
-          uq_share_resource_grantee: {
+      await this.grant((tx) =>
+        tx.share.upsert({
+          where: {
+            uq_share_resource_grantee: {
+              resourceType: dto.resourceType,
+              resourceId: dto.resourceId,
+              granteeUserId: grantee.id,
+            },
+          },
+          create: {
             resourceType: dto.resourceType,
             resourceId: dto.resourceId,
+            ownerUserId,
             granteeUserId: grantee.id,
+            granteeUsername: grantee.username,
+            permRead: true,
+            permWrite: dto.write ?? false,
+            permDelete: dto.delete ?? false,
+            permModify: dto.modify ?? false,
+            permGrant: dto.grant ?? false,
+            expiresAt,
+            revokedAt: null,
+            notifyOnUpload: dto.notifyOnUpload ?? false,
+            notifyOnDelete: dto.notifyOnDelete ?? true,
+            notifyOnModify: dto.notifyOnModify ?? false,
+            notifyChannels: JSON.stringify(dto.notifyChannels ?? []),
+            notifyRateLimits: JSON.stringify(dto.notifyRateLimits ?? {}),
+            message: dto.message ?? null,
           },
-        },
-        create: {
-          resourceType: dto.resourceType,
-          resourceId: dto.resourceId,
-          ownerUserId,
-          granteeUserId: grantee.id,
-          granteeUsername: grantee.username,
-          permRead: true,
-          permWrite: dto.write ?? false,
-          permDelete: dto.delete ?? false,
-          permModify: dto.modify ?? false,
-          permGrant: dto.grant ?? false,
-          expiresAt,
-          revokedAt: null,
-          notifyOnUpload: dto.notifyOnUpload ?? false,
-          notifyOnDelete: dto.notifyOnDelete ?? true,
-          notifyOnModify: dto.notifyOnModify ?? false,
-          notifyChannels: JSON.stringify(dto.notifyChannels ?? []),
-          notifyRateLimits: JSON.stringify(dto.notifyRateLimits ?? {}),
-          message: dto.message ?? null,
-        },
-        update: {
-          ownerUserId,
-          granteeUsername: grantee.username,
-          permRead: true,
-          permWrite: dto.write ?? false,
-          permDelete: dto.delete ?? false,
-          permModify: dto.modify ?? false,
-          permGrant: dto.grant ?? false,
-          expiresAt,
-          revokedAt: null,
-          notifyOnUpload: dto.notifyOnUpload ?? false,
-          notifyOnDelete: dto.notifyOnDelete ?? true,
-          notifyOnModify: dto.notifyOnModify ?? false,
-          notifyChannels: JSON.stringify(dto.notifyChannels ?? []),
-          notifyRateLimits: JSON.stringify(dto.notifyRateLimits ?? {}),
-          message: dto.message ?? null,
-        },
-      }),
+          update: {
+            ownerUserId,
+            granteeUsername: grantee.username,
+            permRead: true,
+            permWrite: dto.write ?? false,
+            permDelete: dto.delete ?? false,
+            permModify: dto.modify ?? false,
+            permGrant: dto.grant ?? false,
+            expiresAt,
+            revokedAt: null,
+            notifyOnUpload: dto.notifyOnUpload ?? false,
+            notifyOnDelete: dto.notifyOnDelete ?? true,
+            notifyOnModify: dto.notifyOnModify ?? false,
+            notifyChannels: JSON.stringify(dto.notifyChannels ?? []),
+            notifyRateLimits: JSON.stringify(dto.notifyRateLimits ?? {}),
+            message: dto.message ?? null,
+          },
+        }),
+      ),
     );
   }
 
@@ -249,7 +289,11 @@ export class SharesService {
     if (!isLeaving)
       this.assertMayAdminister(actorUserId, share, await this.actorShareFor(actorUserId, share));
 
-    await this.prisma.share.update({ where: { id }, data: { revokedAt: new Date() } });
+    if (share.revokedAt !== null) return;
+    await this.prisma.$transaction(async (tx) => {
+      await tx.share.update({ where: { id }, data: { revokedAt: new Date() } });
+      await this.outbox.enqueueEvent(SHARE_REVOKED, shareEvent(share), { tx });
+    });
   }
 
   async findActiveShareForGrantee(
@@ -390,32 +434,34 @@ export class SharesService {
     };
 
     return this.parseShare(
-      await this.prisma.share.upsert({
-        where: {
-          uq_share_resource_grantee: {
+      await this.grant((tx) =>
+        tx.share.upsert({
+          where: {
+            uq_share_resource_grantee: {
+              resourceType: dto.resourceType,
+              resourceId: dto.resourceId,
+              granteeUserId: grantee.id,
+            },
+          },
+          create: {
             resourceType: dto.resourceType,
             resourceId: dto.resourceId,
+            ownerUserId: dto.ownerUserId,
             granteeUserId: grantee.id,
+            granteeUsername: grantee.username,
+            ...permissions,
+            revokedAt: null,
           },
-        },
-        create: {
-          resourceType: dto.resourceType,
-          resourceId: dto.resourceId,
-          ownerUserId: dto.ownerUserId,
-          granteeUserId: grantee.id,
-          granteeUsername: grantee.username,
-          ...permissions,
-          revokedAt: null,
-        },
-        // Re-granting someone previously removed clears revokedAt, so an invite
-        // after a kick works rather than silently doing nothing.
-        update: {
-          ownerUserId: dto.ownerUserId,
-          ...(grantee.username ? { granteeUsername: grantee.username } : {}),
-          ...permissions,
-          revokedAt: null,
-        },
-      }),
+          // Re-granting someone previously removed clears revokedAt, so an invite
+          // after a kick works rather than silently doing nothing.
+          update: {
+            ownerUserId: dto.ownerUserId,
+            ...(grantee.username ? { granteeUsername: grantee.username } : {}),
+            ...permissions,
+            revokedAt: null,
+          },
+        }),
+      ),
     );
   }
 
@@ -431,9 +477,13 @@ export class SharesService {
     resourceId: string,
     granteeUserId: string,
   ): Promise<void> {
-    await this.prisma.share.updateMany({
-      where: { resourceType, resourceId, granteeUserId, revokedAt: null },
-      data: { revokedAt: new Date() },
+    await this.prisma.$transaction(async (tx) => {
+      const active = await tx.share.findFirst({
+        where: { resourceType, resourceId, granteeUserId, revokedAt: null },
+      });
+      if (!active) return;
+      await tx.share.update({ where: { id: active.id }, data: { revokedAt: new Date() } });
+      await this.outbox.enqueueEvent(SHARE_REVOKED, shareEvent(active), { tx });
     });
   }
 

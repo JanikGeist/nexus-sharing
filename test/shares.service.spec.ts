@@ -5,6 +5,7 @@ import { SharesService } from '../src/shares/shares.service';
 import type { PrismaService } from '../src/prisma/prisma.service';
 import type { UserResolverService } from '../src/user/user-resolver.service';
 import type { Share } from '@prisma/client';
+import type { OutboxService } from '@janikgeist/nexus-messaging';
 
 function parsedShare(share: Share) {
   let notifyChannels: string[] = [];
@@ -55,15 +56,21 @@ describe('SharesService', () => {
   let service: SharesService;
   let prisma: DeepMockProxy<PrismaService>;
   let userResolver: jest.Mocked<UserResolverService>;
+  let enqueueEvent: jest.Mock;
 
   beforeEach(() => {
     prisma = mockDeep<PrismaService>();
+    // Interactive transactions run against the same mock, so a test can assert
+    // on prisma.share.* whether or not the call happened inside a transaction.
+    prisma.$transaction.mockImplementation(((fn: (tx: unknown) => unknown) => fn(prisma)) as never);
+    enqueueEvent = jest.fn().mockResolvedValue({});
     userResolver = {
       resolveUsername: jest.fn().mockResolvedValue({ id: 'grantee-1', username: 'grantee-user' }),
     } as unknown as jest.Mocked<UserResolverService>;
     service = new SharesService(
       prisma as unknown as PrismaService,
       userResolver as unknown as UserResolverService,
+      { enqueueEvent } as unknown as OutboxService,
     );
   });
 
@@ -260,6 +267,34 @@ describe('SharesService', () => {
     it('throws ForbiddenException when caller is not the owner', async () => {
       prisma.share.findFirst.mockResolvedValue(makeShare({ ownerUserId: 'other-owner' }));
       await expect(service.revoke('owner-1', 'share-1')).rejects.toThrow(ForbiddenException);
+      expect(enqueueEvent).not.toHaveBeenCalled();
+    });
+
+    it('publishes sharing.share.revoked in the same transaction', async () => {
+      prisma.share.findFirst.mockResolvedValue(makeShare());
+
+      await service.revoke('owner-1', 'share-1');
+
+      expect(enqueueEvent).toHaveBeenCalledWith(
+        'sharing.share.revoked',
+        {
+          shareId: 'share-1',
+          resourceType: 'file',
+          resourceId: 'file-uuid-1',
+          ownerUserId: 'owner-1',
+          userId: 'grantee-1',
+        },
+        { tx: prisma },
+      );
+    });
+
+    it('does nothing for a share that is already revoked', async () => {
+      prisma.share.findFirst.mockResolvedValue(makeShare({ revokedAt: new Date() }));
+
+      await service.revoke('owner-1', 'share-1');
+
+      expect(prisma.share.update).not.toHaveBeenCalled();
+      expect(enqueueEvent).not.toHaveBeenCalled();
     });
   });
 
@@ -631,6 +666,24 @@ describe('SharesService', () => {
       granteeUsername: 'grantee-user',
     };
 
+    it('publishes sharing.share.granted in the same transaction', async () => {
+      prisma.share.upsert.mockResolvedValue(
+        makeShare({ resourceType: 'room', resourceId: 'room-uuid-1' }),
+      );
+
+      await service.grantForService(GRANT);
+
+      expect(enqueueEvent).toHaveBeenCalledWith(
+        'sharing.share.granted',
+        expect.objectContaining({
+          resourceType: 'room',
+          resourceId: 'room-uuid-1',
+          userId: 'grantee-1',
+        }),
+        { tx: prisma },
+      );
+    });
+
     it('stamps the owner the caller supplied, not the acting user', async () => {
       prisma.share.upsert.mockResolvedValue(makeShare());
 
@@ -704,29 +757,40 @@ describe('SharesService', () => {
   });
 
   describe('revokeForService', () => {
-    it('revokes the active share for that grantee', async () => {
-      prisma.share.updateMany.mockResolvedValue({ count: 1 });
+    it('revokes the active share for that grantee and publishes it', async () => {
+      const active = makeShare({ id: 'share-9', resourceType: 'room', resourceId: 'room-uuid-1' });
+      prisma.share.findFirst.mockResolvedValue(active);
 
       await service.revokeForService('room', 'room-uuid-1', 'grantee-1');
 
-      expect(prisma.share.updateMany).toHaveBeenCalledWith({
+      expect(prisma.share.findFirst).toHaveBeenCalledWith({
         where: {
           resourceType: 'room',
           resourceId: 'room-uuid-1',
           granteeUserId: 'grantee-1',
           revokedAt: null,
         },
+      });
+      expect(prisma.share.update).toHaveBeenCalledWith({
+        where: { id: 'share-9' },
         data: { revokedAt: expect.any(Date) },
       });
+      expect(enqueueEvent).toHaveBeenCalledWith(
+        'sharing.share.revoked',
+        expect.objectContaining({ shareId: 'share-9', resourceType: 'room', userId: 'grantee-1' }),
+        { tx: prisma },
+      );
     });
 
     it('is idempotent when nobody matches', async () => {
-      prisma.share.updateMany.mockResolvedValue({ count: 0 });
+      prisma.share.findFirst.mockResolvedValue(null);
 
       // The caller's intent — this person has no access — is satisfied either way.
       await expect(
         service.revokeForService('room', 'room-uuid-1', 'ghost'),
       ).resolves.toBeUndefined();
+      expect(prisma.share.update).not.toHaveBeenCalled();
+      expect(enqueueEvent).not.toHaveBeenCalled();
     });
   });
 
