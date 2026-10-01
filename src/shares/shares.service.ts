@@ -510,6 +510,24 @@ export class SharesService {
   }
 
   /**
+   * Removes every share a deleted user owned or held. Active ones are announced
+   * as revoked first, so consumers (e.g. open realtime streams) react as they
+   * would to any revocation; then the rows are deleted, so nothing keyed by the
+   * user remains. Idempotent. Returns how many rows were deleted.
+   */
+  async removeAllForUser(userId: string): Promise<number> {
+    const involving = { OR: [{ ownerUserId: userId }, { granteeUserId: userId }] };
+    return this.prisma.$transaction(async (tx) => {
+      const active = await tx.share.findMany({ where: { ...involving, revokedAt: null } });
+      for (const share of active) {
+        await this.outbox.enqueueEvent(SHARE_REVOKED, shareEvent(share), { tx });
+      }
+      const { count } = await tx.share.deleteMany({ where: involving });
+      return count;
+    });
+  }
+
+  /**
    * Every resource this user currently holds a share on.
    *
    * The inverse direction of listByResource, and the one a caller needs to build
