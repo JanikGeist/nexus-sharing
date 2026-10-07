@@ -95,3 +95,25 @@ model ProcessedMessage {
   @@index([processedAt])
   @@map("processed_messages")
 }
+
+/// Who owns a resource, for resources whose owner holds no share of their own.
+///
+/// nexus-sharing records grantees, and an owner is not a grantee. Without this
+/// table a resource with no shares yet has no members at all — including the
+/// person who created it — and, worse, no way to tell a real owner from someone
+/// merely asserting they are one.
+///
+/// Written by whichever service owns the resource's lifecycle and deleted when
+/// that service deletes the resource: pushed in, never fetched out, so this
+/// service still depends on nothing. Exactly one writer per row.
+model ResourceOwner {
+  resourceType String   @map("resource_type") @db.VarChar(50)
+  resourceId   String   @map("resource_id") @db.VarChar(36)
+  ownerUserId  String   @map("owner_user_id") @db.VarChar(36)
+  createdAt    DateTime @default(now()) @map("created_at")
+  updatedAt    DateTime @updatedAt @map("updated_at")
+
+  @@id([resourceType, resourceId])
+  @@index([ownerUserId], name: "idx_resource_owner_user")
+  @@map("resource_owners")
+}

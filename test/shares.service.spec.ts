@@ -8,6 +8,7 @@ import { mockDeep } from "jest-mock-extended";
 import { SharesService } from "../src/shares/shares.service";
 import type { PrismaService } from "../src/prisma/prisma.service";
 import type { UserResolverService } from "../src/user/user-resolver.service";
+import type { ResourceOwnerService } from "../src/shares/resource-owner.service";
 import type { Share } from "@prisma/client";
 import type { OutboxService } from "@janikgeist/nexus-messaging";
 
@@ -61,6 +62,7 @@ describe("SharesService", () => {
   let prisma: DeepMockProxy<PrismaService>;
   let userResolver: jest.Mocked<UserResolverService>;
   let enqueueEvent: jest.Mock;
+  let owners: DeepMockProxy<ResourceOwnerService>;
 
   beforeEach(() => {
     prisma = mockDeep<PrismaService>();
@@ -74,16 +76,28 @@ describe("SharesService", () => {
         .fn()
         .mockResolvedValue({ id: "grantee-1", username: "grantee-user" }),
     } as unknown as jest.Mocked<UserResolverService>;
+    owners = mockDeep<ResourceOwnerService>();
+    // Most existing cases predate the registry, so the default is "not
+    // registered" and they fall through to the share-derived owner exactly as
+    // they did before.
+    owners.ownerOf.mockResolvedValue(null);
     service = new SharesService(
       prisma as unknown as PrismaService,
       userResolver as unknown as UserResolverService,
       { enqueueEvent } as unknown as OutboxService,
+      owners as unknown as ResourceOwnerService,
     );
   });
 
   // --- create ---
 
   describe("create", () => {
+    // Every case here shares its own file as its owner. Granting now requires
+    // an owner of record, so the registry has to say so.
+    beforeEach(() => {
+      owners.ownerOf.mockResolvedValue("owner-1");
+    });
+
     it("creates a share with default read-only permissions", async () => {
       const share = makeShare();
       prisma.share.upsert.mockResolvedValue(share);
@@ -535,6 +549,183 @@ describe("SharesService", () => {
   // of a file or a trip has to keep being refused exactly as they were before
   // the column existed.
 
+  // --- ownership ---
+
+  describe("ownership of record", () => {
+    // The hole this closes: resolveGrantOwner used to return the caller
+    // verbatim for file, folder and trip, so a share row could name its creator
+    // as owner of a resource they had nothing to do with. nexus-files reads the
+    // resulting token's ownerUserId only to pick a notification recipient, and
+    // nexus-vacations ignores it, so nothing downstream ever caught it.
+
+    it("refuses to share a file the actor does not own", async () => {
+      owners.ownerOf.mockResolvedValue("victim");
+      userResolver.resolveUsername.mockResolvedValue({
+        id: "accomplice",
+        username: "accomplice",
+      });
+
+      await expect(
+        service.create("attacker", {
+          resourceType: "file",
+          resourceId: "file-uuid-1",
+          granteeUsername: "accomplice",
+          write: true,
+          delete: true,
+          modify: true,
+        }),
+      ).rejects.toThrow(ForbiddenException);
+
+      expect(prisma.share.upsert).not.toHaveBeenCalled();
+    });
+
+    it("refuses to share a trip the actor does not own", async () => {
+      owners.ownerOf.mockResolvedValue("victim");
+      userResolver.resolveUsername.mockResolvedValue({
+        id: "accomplice",
+        username: "accomplice",
+      });
+
+      await expect(
+        service.create("attacker", {
+          resourceType: "trip",
+          resourceId: "trip-uuid-1",
+          granteeUsername: "accomplice",
+        }),
+      ).rejects.toThrow(ForbiddenException);
+
+      expect(prisma.share.upsert).not.toHaveBeenCalled();
+    });
+
+    it("lets the registry outrank an owner forged onto an existing share", async () => {
+      // A row written before the fix names the attacker. The registry is the
+      // only entry a browser could never reach, so it wins.
+      owners.ownerOf.mockResolvedValue("victim");
+      prisma.share.findMany.mockResolvedValue([
+        makeShare({ ownerUserId: "attacker", granteeUserId: "accomplice" }),
+      ]);
+      userResolver.resolveUsername.mockResolvedValue({
+        id: "newbie",
+        username: "newbie",
+      });
+
+      await expect(
+        service.create("attacker", {
+          resourceType: "file",
+          resourceId: "file-uuid-1",
+          granteeUsername: "newbie",
+        }),
+      ).rejects.toThrow(ForbiddenException);
+    });
+
+    it("still lets the owner of an unbackfilled resource share it", async () => {
+      // No registry row yet; the owner stamped on the existing shares is all
+      // there is to go on, and it has to keep working until the backfills run.
+      owners.ownerOf.mockResolvedValue(null);
+      prisma.share.findMany.mockResolvedValue([
+        makeShare({ ownerUserId: "owner-1" }),
+      ]);
+      prisma.share.upsert.mockResolvedValue(makeShare());
+      userResolver.resolveUsername.mockResolvedValue({
+        id: "newbie",
+        username: "newbie",
+      });
+
+      await service.create("owner-1", {
+        resourceType: "file",
+        resourceId: "file-uuid-1",
+        granteeUsername: "newbie",
+      });
+
+      expect(prisma.share.upsert).toHaveBeenCalledWith(
+        expect.objectContaining({
+          create: expect.objectContaining({ ownerUserId: "owner-1" }),
+        }),
+      );
+    });
+
+    it("refuses to revoke a share on a resource the actor does not own", async () => {
+      owners.ownerOf.mockResolvedValue("victim");
+      prisma.share.findFirst.mockResolvedValue(
+        makeShare({ ownerUserId: "attacker", granteeUserId: "accomplice" }),
+      );
+
+      await expect(service.revoke("attacker", "share-1")).rejects.toThrow(
+        ForbiddenException,
+      );
+      expect(prisma.share.update).not.toHaveBeenCalled();
+    });
+
+    describe("checkMembership", () => {
+      it("calls a registered owner a member of a resource with no shares at all", async () => {
+        // The reason the registry exists at all: an owner is not a grantee, so
+        // before this the creator of a trip nobody had been invited to was not
+        // a member of it — and could not open its chat.
+        owners.ownerOf.mockResolvedValue("owner-1");
+        prisma.share.findMany.mockResolvedValue([]);
+
+        await expect(
+          service.checkMembership("trip", "trip-uuid-1", "owner-1"),
+        ).resolves.toEqual({
+          member: true,
+          owner: true,
+          permWrite: true,
+          permGrant: true,
+        });
+      });
+
+      it("still recognises a share-derived owner with no registry row", async () => {
+        owners.ownerOf.mockResolvedValue(null);
+        prisma.share.findMany.mockResolvedValue([
+          makeShare({ ownerUserId: "owner-1" }),
+        ]);
+
+        await expect(
+          service.checkMembership("file", "file-uuid-1", "owner-1"),
+        ).resolves.toEqual({
+          member: true,
+          owner: true,
+          permWrite: true,
+          permGrant: true,
+        });
+      });
+
+      it("leaves a grantee a grantee", async () => {
+        owners.ownerOf.mockResolvedValue("owner-1");
+        prisma.share.findMany.mockResolvedValue([
+          makeShare({
+            granteeUserId: "grantee-1",
+            permWrite: true,
+            permGrant: false,
+          }),
+        ]);
+
+        await expect(
+          service.checkMembership("file", "file-uuid-1", "grantee-1"),
+        ).resolves.toEqual({
+          member: true,
+          owner: false,
+          permWrite: true,
+          permGrant: false,
+        });
+      });
+
+      it("denies a stranger", async () => {
+        owners.ownerOf.mockResolvedValue("owner-1");
+        prisma.share.findMany.mockResolvedValue([makeShare()]);
+
+        await expect(
+          service.checkMembership("file", "file-uuid-1", "nobody"),
+        ).resolves.toEqual({
+          member: false,
+          owner: false,
+          permWrite: false,
+          permGrant: false,
+        });
+      });
+    });
+  });
+
   describe("group membership", () => {
     const ROOM = { resourceType: "room", resourceId: "room-uuid-1" };
 
@@ -626,7 +817,8 @@ describe("SharesService", () => {
         ).rejects.toThrow(ForbiddenException);
       });
 
-      it("lets the first caller establish the roster", async () => {
+      it("lets the registered owner establish the roster", async () => {
+        owners.ownerOf.mockResolvedValue("creator-1");
         prisma.share.findMany.mockResolvedValue([]);
         prisma.share.upsert.mockResolvedValue(roomShare());
         userResolver.resolveUsername.mockResolvedValue({
@@ -646,7 +838,24 @@ describe("SharesService", () => {
         );
       });
 
-      it("does not consult the roster for a file share", async () => {
+      it("refuses to let an empty roster be established by whoever asks first", async () => {
+        // This used to succeed and stamp the caller as owner. It is how anyone
+        // could claim a resource they had nothing to do with.
+        owners.ownerOf.mockResolvedValue(null);
+        prisma.share.findMany.mockResolvedValue([]);
+        userResolver.resolveUsername.mockResolvedValue({
+          id: "newbie",
+          username: "newbie",
+        });
+
+        await expect(
+          service.create("creator-1", { ...ROOM, granteeUsername: "newbie" }),
+        ).rejects.toThrow(ForbiddenException);
+        expect(prisma.share.upsert).not.toHaveBeenCalled();
+      });
+
+      it("does not consult the roster when the registry already names the actor", async () => {
+        owners.ownerOf.mockResolvedValue("anyone");
         prisma.share.upsert.mockResolvedValue(makeShare());
 
         await service.create("anyone", {
@@ -655,8 +864,8 @@ describe("SharesService", () => {
           granteeUsername: "grantee-user",
         });
 
-        // Unchanged behaviour: sharing never verified the claim for a file, and
-        // adding a lookup here would be cost with no authorization value.
+        // Sharing your own file is the common case, and one registry lookup
+        // answers it — no reason to read the roster as well.
         expect(prisma.share.findMany).not.toHaveBeenCalled();
       });
     });
