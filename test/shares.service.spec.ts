@@ -1,11 +1,15 @@
-import { BadRequestException, ForbiddenException, NotFoundException } from '@nestjs/common';
-import type { DeepMockProxy } from 'jest-mock-extended';
-import { mockDeep } from 'jest-mock-extended';
-import { SharesService } from '../src/shares/shares.service';
-import type { PrismaService } from '../src/prisma/prisma.service';
-import type { UserResolverService } from '../src/user/user-resolver.service';
-import type { Share } from '@prisma/client';
-import type { OutboxService } from '@janikgeist/nexus-messaging';
+import {
+  BadRequestException,
+  ForbiddenException,
+  NotFoundException,
+} from "@nestjs/common";
+import type { DeepMockProxy } from "jest-mock-extended";
+import { mockDeep } from "jest-mock-extended";
+import { SharesService } from "../src/shares/shares.service";
+import type { PrismaService } from "../src/prisma/prisma.service";
+import type { UserResolverService } from "../src/user/user-resolver.service";
+import type { Share } from "@prisma/client";
+import type { OutboxService } from "@janikgeist/nexus-messaging";
 
 function parsedShare(share: Share) {
   let notifyChannels: string[] = [];
@@ -18,7 +22,7 @@ function parsedShare(share: Share) {
   }
   try {
     const v = JSON.parse(share.notifyRateLimits);
-    if (v && typeof v === 'object' && !Array.isArray(v)) notifyRateLimits = v;
+    if (v && typeof v === "object" && !Array.isArray(v)) notifyRateLimits = v;
   } catch {
     /* keep default */
   }
@@ -27,12 +31,12 @@ function parsedShare(share: Share) {
 
 function makeShare(overrides: Partial<Share> = {}): Share {
   return {
-    id: 'share-1',
-    resourceType: 'file',
-    resourceId: 'file-uuid-1',
-    ownerUserId: 'owner-1',
-    granteeUserId: 'grantee-1',
-    granteeUsername: 'grantee-user',
+    id: "share-1",
+    resourceType: "file",
+    resourceId: "file-uuid-1",
+    ownerUserId: "owner-1",
+    granteeUserId: "grantee-1",
+    granteeUsername: "grantee-user",
     permRead: true,
     permWrite: false,
     permDelete: false,
@@ -41,18 +45,18 @@ function makeShare(overrides: Partial<Share> = {}): Share {
     notifyOnUpload: false,
     notifyOnDelete: true,
     notifyOnModify: false,
-    notifyChannels: '[]',
-    notifyRateLimits: '{}',
+    notifyChannels: "[]",
+    notifyRateLimits: "{}",
     message: null,
     expiresAt: null,
-    createdAt: new Date('2026-01-01'),
-    updatedAt: new Date('2026-01-01'),
+    createdAt: new Date("2026-01-01"),
+    updatedAt: new Date("2026-01-01"),
     revokedAt: null,
     ...overrides,
   };
 }
 
-describe('SharesService', () => {
+describe("SharesService", () => {
   let service: SharesService;
   let prisma: DeepMockProxy<PrismaService>;
   let userResolver: jest.Mocked<UserResolverService>;
@@ -62,10 +66,13 @@ describe('SharesService', () => {
     prisma = mockDeep<PrismaService>();
     // Interactive transactions run against the same mock, so a test can assert
     // on prisma.share.* whether or not the call happened inside a transaction.
-    prisma.$transaction.mockImplementation(((fn: (tx: unknown) => unknown) => fn(prisma)) as never);
+    prisma.$transaction.mockImplementation(((fn: (tx: unknown) => unknown) =>
+      fn(prisma)) as never);
     enqueueEvent = jest.fn().mockResolvedValue({});
     userResolver = {
-      resolveUsername: jest.fn().mockResolvedValue({ id: 'grantee-1', username: 'grantee-user' }),
+      resolveUsername: jest
+        .fn()
+        .mockResolvedValue({ id: "grantee-1", username: "grantee-user" }),
     } as unknown as jest.Mocked<UserResolverService>;
     service = new SharesService(
       prisma as unknown as PrismaService,
@@ -76,15 +83,15 @@ describe('SharesService', () => {
 
   // --- create ---
 
-  describe('create', () => {
-    it('creates a share with default read-only permissions', async () => {
+  describe("create", () => {
+    it("creates a share with default read-only permissions", async () => {
       const share = makeShare();
       prisma.share.upsert.mockResolvedValue(share);
 
-      const result = await service.create('owner-1', {
-        resourceType: 'file',
-        resourceId: 'file-uuid-1',
-        granteeUsername: 'grantee-user',
+      const result = await service.create("owner-1", {
+        resourceType: "file",
+        resourceId: "file-uuid-1",
+        granteeUsername: "grantee-user",
       });
 
       expect(result).toEqual(parsedShare(share));
@@ -100,14 +107,18 @@ describe('SharesService', () => {
       );
     });
 
-    it('creates a share with explicit write/delete/modify flags', async () => {
-      const share = makeShare({ permWrite: true, permDelete: true, permModify: true });
+    it("creates a share with explicit write/delete/modify flags", async () => {
+      const share = makeShare({
+        permWrite: true,
+        permDelete: true,
+        permModify: true,
+      });
       prisma.share.upsert.mockResolvedValue(share);
 
-      await service.create('owner-1', {
-        resourceType: 'file',
-        resourceId: 'file-uuid-1',
-        granteeUsername: 'grantee-user',
+      await service.create("owner-1", {
+        resourceType: "file",
+        resourceId: "file-uuid-1",
+        granteeUsername: "grantee-user",
         write: true,
         delete: true,
         modify: true,
@@ -125,14 +136,14 @@ describe('SharesService', () => {
       );
     });
 
-    it('forces permRead=true even if read=false is passed', async () => {
+    it("forces permRead=true even if read=false is passed", async () => {
       const share = makeShare();
       prisma.share.upsert.mockResolvedValue(share);
 
-      await service.create('owner-1', {
-        resourceType: 'file',
-        resourceId: 'file-uuid-1',
-        granteeUsername: 'grantee-user',
+      await service.create("owner-1", {
+        resourceType: "file",
+        resourceId: "file-uuid-1",
+        granteeUsername: "grantee-user",
       });
 
       expect(prisma.share.upsert).toHaveBeenCalledWith(
@@ -143,42 +154,45 @@ describe('SharesService', () => {
       );
     });
 
-    it('throws BadRequestException when owner tries to share with themselves', async () => {
-      userResolver.resolveUsername.mockResolvedValue({ id: 'owner-1', username: 'owner-user' });
+    it("throws BadRequestException when owner tries to share with themselves", async () => {
+      userResolver.resolveUsername.mockResolvedValue({
+        id: "owner-1",
+        username: "owner-user",
+      });
 
       await expect(
-        service.create('owner-1', {
-          resourceType: 'file',
-          resourceId: 'file-uuid-1',
-          granteeUsername: 'owner-user',
+        service.create("owner-1", {
+          resourceType: "file",
+          resourceId: "file-uuid-1",
+          granteeUsername: "owner-user",
         }),
       ).rejects.toThrow(BadRequestException);
     });
 
-    it('throws NotFoundException when grantee username does not exist', async () => {
+    it("throws NotFoundException when grantee username does not exist", async () => {
       userResolver.resolveUsername.mockRejectedValue(
         new NotFoundException('User "nobody" not found'),
       );
 
       await expect(
-        service.create('owner-1', {
-          resourceType: 'file',
-          resourceId: 'file-uuid-1',
-          granteeUsername: 'nobody',
+        service.create("owner-1", {
+          resourceType: "file",
+          resourceId: "file-uuid-1",
+          granteeUsername: "nobody",
         }),
       ).rejects.toThrow(NotFoundException);
     });
 
-    it('sets expiresAt when provided', async () => {
-      const expiresAt = new Date('2027-01-01T00:00:00.000Z');
+    it("sets expiresAt when provided", async () => {
+      const expiresAt = new Date("2027-01-01T00:00:00.000Z");
       const share = makeShare({ expiresAt });
       prisma.share.upsert.mockResolvedValue(share);
 
-      await service.create('owner-1', {
-        resourceType: 'file',
-        resourceId: 'file-uuid-1',
-        granteeUsername: 'grantee-user',
-        expiresAt: '2027-01-01T00:00:00.000Z',
+      await service.create("owner-1", {
+        resourceType: "file",
+        resourceId: "file-uuid-1",
+        granteeUsername: "grantee-user",
+        expiresAt: "2027-01-01T00:00:00.000Z",
       });
 
       expect(prisma.share.upsert).toHaveBeenCalledWith(
@@ -188,34 +202,34 @@ describe('SharesService', () => {
       );
     });
 
-    it('persists the message when provided', async () => {
-      const share = makeShare({ message: 'Here are the photos' });
+    it("persists the message when provided", async () => {
+      const share = makeShare({ message: "Here are the photos" });
       prisma.share.upsert.mockResolvedValue(share);
 
-      const result = await service.create('owner-1', {
-        resourceType: 'file',
-        resourceId: 'file-uuid-1',
-        granteeUsername: 'grantee-user',
-        message: 'Here are the photos',
+      const result = await service.create("owner-1", {
+        resourceType: "file",
+        resourceId: "file-uuid-1",
+        granteeUsername: "grantee-user",
+        message: "Here are the photos",
       });
 
-      expect(result.message).toBe('Here are the photos');
+      expect(result.message).toBe("Here are the photos");
       expect(prisma.share.upsert).toHaveBeenCalledWith(
         expect.objectContaining({
-          create: expect.objectContaining({ message: 'Here are the photos' }),
-          update: expect.objectContaining({ message: 'Here are the photos' }),
+          create: expect.objectContaining({ message: "Here are the photos" }),
+          update: expect.objectContaining({ message: "Here are the photos" }),
         }),
       );
     });
 
-    it('defaults message to null when omitted', async () => {
+    it("defaults message to null when omitted", async () => {
       const share = makeShare();
       prisma.share.upsert.mockResolvedValue(share);
 
-      await service.create('owner-1', {
-        resourceType: 'file',
-        resourceId: 'file-uuid-1',
-        granteeUsername: 'grantee-user',
+      await service.create("owner-1", {
+        resourceType: "file",
+        resourceId: "file-uuid-1",
+        granteeUsername: "grantee-user",
       });
 
       expect(prisma.share.upsert).toHaveBeenCalledWith(
@@ -228,70 +242,87 @@ describe('SharesService', () => {
 
   // --- get ---
 
-  describe('get', () => {
-    it('returns share when owned by user', async () => {
+  describe("get", () => {
+    it("returns share when owned by user", async () => {
       const share = makeShare();
       prisma.share.findFirst.mockResolvedValue(share);
-      await expect(service.get('owner-1', 'share-1')).resolves.toEqual(parsedShare(share));
+      await expect(service.get("owner-1", "share-1")).resolves.toEqual(
+        parsedShare(share),
+      );
     });
 
-    it('throws NotFoundException when share does not exist', async () => {
+    it("throws NotFoundException when share does not exist", async () => {
       prisma.share.findFirst.mockResolvedValue(null);
-      await expect(service.get('owner-1', 'missing')).rejects.toThrow(NotFoundException);
+      await expect(service.get("owner-1", "missing")).rejects.toThrow(
+        NotFoundException,
+      );
     });
 
-    it('throws ForbiddenException when share belongs to another owner', async () => {
-      prisma.share.findFirst.mockResolvedValue(makeShare({ ownerUserId: 'other-owner' }));
-      await expect(service.get('owner-1', 'share-1')).rejects.toThrow(ForbiddenException);
+    it("throws ForbiddenException when share belongs to another owner", async () => {
+      prisma.share.findFirst.mockResolvedValue(
+        makeShare({ ownerUserId: "other-owner" }),
+      );
+      await expect(service.get("owner-1", "share-1")).rejects.toThrow(
+        ForbiddenException,
+      );
     });
   });
 
   // --- revoke ---
 
-  describe('revoke', () => {
-    it('sets revokedAt on the share', async () => {
+  describe("revoke", () => {
+    it("sets revokedAt on the share", async () => {
       const share = makeShare();
       prisma.share.findFirst.mockResolvedValue(share);
-      prisma.share.update.mockResolvedValue({ ...share, revokedAt: new Date() });
+      prisma.share.update.mockResolvedValue({
+        ...share,
+        revokedAt: new Date(),
+      });
 
-      await service.revoke('owner-1', 'share-1');
+      await service.revoke("owner-1", "share-1");
 
       expect(prisma.share.update).toHaveBeenCalledWith(
         expect.objectContaining({
-          where: { id: 'share-1' },
+          where: { id: "share-1" },
           data: expect.objectContaining({ revokedAt: expect.any(Date) }),
         }),
       );
     });
 
-    it('throws ForbiddenException when caller is not the owner', async () => {
-      prisma.share.findFirst.mockResolvedValue(makeShare({ ownerUserId: 'other-owner' }));
-      await expect(service.revoke('owner-1', 'share-1')).rejects.toThrow(ForbiddenException);
+    it("throws ForbiddenException when caller is not the owner", async () => {
+      prisma.share.findFirst.mockResolvedValue(
+        makeShare({ ownerUserId: "other-owner" }),
+      );
+      await expect(service.revoke("owner-1", "share-1")).rejects.toThrow(
+        ForbiddenException,
+      );
       expect(enqueueEvent).not.toHaveBeenCalled();
     });
 
-    it('publishes sharing.share.revoked in the same transaction', async () => {
+    it("publishes sharing.share.revoked in the same transaction", async () => {
       prisma.share.findFirst.mockResolvedValue(makeShare());
 
-      await service.revoke('owner-1', 'share-1');
+      await service.revoke("owner-1", "share-1");
 
       expect(enqueueEvent).toHaveBeenCalledWith(
-        'sharing.share.revoked',
+        "sharing.share.revoked",
         {
-          shareId: 'share-1',
-          resourceType: 'file',
-          resourceId: 'file-uuid-1',
-          ownerUserId: 'owner-1',
-          userId: 'grantee-1',
+          shareId: "share-1",
+          resourceType: "file",
+          resourceId: "file-uuid-1",
+          ownerUserId: "owner-1",
+          userId: "grantee-1",
         },
         { tx: prisma },
       );
     });
 
-    it('does nothing for a share that is already revoked', async () => {
-      prisma.share.findFirst.mockResolvedValue(makeShare({ revokedAt: new Date() }));
+    it("does nothing for a share that is already revoked", async () => {
+      prisma.share.findFirst.mockResolvedValue(
+        makeShare({ revokedAt: new Date() }),
+      );
 
-      await service.revoke('owner-1', 'share-1');
+      await service.revoke("owner-1", "share-1");
 
       expect(prisma.share.update).not.toHaveBeenCalled();
       expect(enqueueEvent).not.toHaveBeenCalled();
@@ -300,32 +331,44 @@ describe('SharesService', () => {
 
   // --- findActiveShareForGrantee ---
 
-  describe('findActiveShareForGrantee', () => {
-    it('returns share when active and not expired', async () => {
+  describe("findActiveShareForGrantee", () => {
+    it("returns share when active and not expired", async () => {
       const share = makeShare();
       prisma.share.findFirst.mockResolvedValue(share);
 
-      const result = await service.findActiveShareForGrantee('grantee-1', 'file', 'file-uuid-1');
+      const result = await service.findActiveShareForGrantee(
+        "grantee-1",
+        "file",
+        "file-uuid-1",
+      );
       expect(result).toEqual(share);
     });
 
-    it('returns null when no matching share exists', async () => {
+    it("returns null when no matching share exists", async () => {
       prisma.share.findFirst.mockResolvedValue(null);
 
-      const result = await service.findActiveShareForGrantee('grantee-1', 'file', 'file-uuid-1');
+      const result = await service.findActiveShareForGrantee(
+        "grantee-1",
+        "file",
+        "file-uuid-1",
+      );
       expect(result).toBeNull();
     });
 
-    it('queries with correct active-share filter', async () => {
+    it("queries with correct active-share filter", async () => {
       prisma.share.findFirst.mockResolvedValue(null);
-      await service.findActiveShareForGrantee('grantee-1', 'file', 'file-uuid-1');
+      await service.findActiveShareForGrantee(
+        "grantee-1",
+        "file",
+        "file-uuid-1",
+      );
 
       expect(prisma.share.findFirst).toHaveBeenCalledWith(
         expect.objectContaining({
           where: expect.objectContaining({
-            granteeUserId: 'grantee-1',
-            resourceType: 'file',
-            resourceId: 'file-uuid-1',
+            granteeUserId: "grantee-1",
+            resourceType: "file",
+            resourceId: "file-uuid-1",
             revokedAt: null,
           }),
         }),
@@ -335,37 +378,44 @@ describe('SharesService', () => {
 
   // --- update ---
 
-  describe('update', () => {
-    it('updates permission flags', async () => {
+  describe("update", () => {
+    it("updates permission flags", async () => {
       const share = makeShare();
       prisma.share.findFirst.mockResolvedValue(share);
       prisma.share.update.mockResolvedValue({ ...share, permWrite: true });
 
-      const result = await service.update('owner-1', 'share-1', { write: true });
+      const result = await service.update("owner-1", "share-1", {
+        write: true,
+      });
       expect(result.permWrite).toBe(true);
     });
 
-    it('updates the message', async () => {
+    it("updates the message", async () => {
       const share = makeShare();
       prisma.share.findFirst.mockResolvedValue(share);
-      prisma.share.update.mockResolvedValue({ ...share, message: 'Updated note' });
+      prisma.share.update.mockResolvedValue({
+        ...share,
+        message: "Updated note",
+      });
 
-      const result = await service.update('owner-1', 'share-1', { message: 'Updated note' });
+      const result = await service.update("owner-1", "share-1", {
+        message: "Updated note",
+      });
 
-      expect(result.message).toBe('Updated note');
+      expect(result.message).toBe("Updated note");
       expect(prisma.share.update).toHaveBeenCalledWith(
         expect.objectContaining({
-          data: expect.objectContaining({ message: 'Updated note' }),
+          data: expect.objectContaining({ message: "Updated note" }),
         }),
       );
     });
 
-    it('clears the message when given an empty string', async () => {
-      const share = makeShare({ message: 'old' });
+    it("clears the message when given an empty string", async () => {
+      const share = makeShare({ message: "old" });
       prisma.share.findFirst.mockResolvedValue(share);
       prisma.share.update.mockResolvedValue({ ...share, message: null });
 
-      await service.update('owner-1', 'share-1', { message: '' });
+      await service.update("owner-1", "share-1", { message: "" });
 
       expect(prisma.share.update).toHaveBeenCalledWith(
         expect.objectContaining({
@@ -374,85 +424,106 @@ describe('SharesService', () => {
       );
     });
 
-    it('throws ForbiddenException when caller is not the owner', async () => {
-      prisma.share.findFirst.mockResolvedValue(makeShare({ ownerUserId: 'other-owner' }));
-      await expect(service.update('owner-1', 'share-1', { write: true })).rejects.toThrow(
-        ForbiddenException,
+    it("throws ForbiddenException when caller is not the owner", async () => {
+      prisma.share.findFirst.mockResolvedValue(
+        makeShare({ ownerUserId: "other-owner" }),
       );
+      await expect(
+        service.update("owner-1", "share-1", { write: true }),
+      ).rejects.toThrow(ForbiddenException);
     });
   });
 
   // --- listMembersForGrantee (user-authorised co-grantee listing) ---
 
-  describe('listMembersForGrantee', () => {
+  describe("listMembersForGrantee", () => {
     const tripShares = [
       makeShare({
-        id: 's-1',
-        ownerUserId: 'owner-1',
-        granteeUserId: 'grantee-1',
-        resourceType: 'trip',
+        id: "s-1",
+        ownerUserId: "owner-1",
+        granteeUserId: "grantee-1",
+        resourceType: "trip",
       }),
       makeShare({
-        id: 's-2',
-        ownerUserId: 'owner-1',
-        granteeUserId: 'grantee-2',
-        resourceType: 'trip',
+        id: "s-2",
+        ownerUserId: "owner-1",
+        granteeUserId: "grantee-2",
+        resourceType: "trip",
       }),
     ];
 
-    it('lets a grantee see the other grantees', async () => {
+    it("lets a grantee see the other grantees", async () => {
       prisma.share.findMany.mockResolvedValue(tripShares);
 
-      const result = await service.listMembersForGrantee('grantee-1', 'trip', 'trip-uuid-1');
+      const result = await service.listMembersForGrantee(
+        "grantee-1",
+        "trip",
+        "trip-uuid-1",
+      );
 
-      expect(result.map((m) => m.granteeUserId)).toEqual(['grantee-1', 'grantee-2']);
+      expect(result.map((m) => m.granteeUserId)).toEqual([
+        "grantee-1",
+        "grantee-2",
+      ]);
     });
 
     it("lets the shares' owner see them too", async () => {
       prisma.share.findMany.mockResolvedValue(tripShares);
 
-      const result = await service.listMembersForGrantee('owner-1', 'trip', 'trip-uuid-1');
+      const result = await service.listMembersForGrantee(
+        "owner-1",
+        "trip",
+        "trip-uuid-1",
+      );
 
       expect(result).toHaveLength(2);
     });
 
-    it('denies someone with no share on the resource', async () => {
+    it("denies someone with no share on the resource", async () => {
       prisma.share.findMany.mockResolvedValue(tripShares);
 
       await expect(
-        service.listMembersForGrantee('stranger', 'trip', 'trip-uuid-1'),
+        service.listMembersForGrantee("stranger", "trip", "trip-uuid-1"),
       ).rejects.toThrow(ForbiddenException);
     });
 
-    it('refuses non-collaborative resource types outright', async () => {
+    it("refuses non-collaborative resource types outright", async () => {
       await expect(
-        service.listMembersForGrantee('grantee-1', 'file', 'file-uuid-1'),
+        service.listMembersForGrantee("grantee-1", "file", "file-uuid-1"),
       ).rejects.toThrow(ForbiddenException);
       // Rejected before touching the database at all.
       expect(prisma.share.findMany).not.toHaveBeenCalled();
     });
 
-    it('returns an empty list (not 403) when the resource has no shares yet', async () => {
+    it("returns an empty list (not 403) when the resource has no shares yet", async () => {
       prisma.share.findMany.mockResolvedValue([]);
 
       await expect(
-        service.listMembersForGrantee('owner-1', 'trip', 'trip-uuid-1'),
+        service.listMembersForGrantee("owner-1", "trip", "trip-uuid-1"),
       ).resolves.toEqual([]);
     });
 
-    it('withholds notification prefs, expiry and the share message', async () => {
+    it("withholds notification prefs, expiry and the share message", async () => {
       prisma.share.findMany.mockResolvedValue([
-        makeShare({ granteeUserId: 'grantee-1', resourceType: 'trip', message: 'private note' }),
+        makeShare({
+          granteeUserId: "grantee-1",
+          resourceType: "trip",
+          message: "private note",
+        }),
       ]);
 
-      const [member] = await service.listMembersForGrantee('grantee-1', 'trip', 'trip-uuid-1');
+      const [member] = await service.listMembersForGrantee(
+        "grantee-1",
+        "trip",
+        "trip-uuid-1",
+      );
 
       expect(Object.keys(member!).sort()).toEqual([
-        'granteeUserId',
-        'granteeUsername',
-        'id',
-        'permGrant',
-        'permWrite',
+        "granteeUserId",
+        "granteeUsername",
+        "id",
+        "permGrant",
+        "permWrite",
       ]);
     });
   });
@@ -464,90 +535,124 @@ describe('SharesService', () => {
   // of a file or a trip has to keep being refused exactly as they were before
   // the column existed.
 
-  describe('group membership', () => {
-    const ROOM = { resourceType: 'room', resourceId: 'room-uuid-1' };
+  describe("group membership", () => {
+    const ROOM = { resourceType: "room", resourceId: "room-uuid-1" };
 
     function roomShare(overrides: Partial<Share> = {}): Share {
-      return makeShare({ resourceType: 'room', resourceId: 'room-uuid-1', ...overrides });
+      return makeShare({
+        resourceType: "room",
+        resourceId: "room-uuid-1",
+        ...overrides,
+      });
     }
 
-    describe('create', () => {
-      it('lets a member holding permGrant invite someone', async () => {
-        prisma.share.findMany.mockResolvedValue([
-          roomShare({ id: 'share-a', granteeUserId: 'member-1', permGrant: true }),
-        ]);
-        prisma.share.upsert.mockResolvedValue(roomShare());
-        userResolver.resolveUsername.mockResolvedValue({ id: 'newbie', username: 'newbie' });
-
-        await service.create('member-1', { ...ROOM, granteeUsername: 'newbie' });
-
-        expect(prisma.share.upsert).toHaveBeenCalled();
-      });
-
-      it('stamps a member-made invite with the room owner, not the inviter', async () => {
+    describe("create", () => {
+      it("lets a member holding permGrant invite someone", async () => {
         prisma.share.findMany.mockResolvedValue([
           roomShare({
-            id: 'share-a',
-            ownerUserId: 'owner-1',
-            granteeUserId: 'member-1',
+            id: "share-a",
+            granteeUserId: "member-1",
             permGrant: true,
           }),
         ]);
         prisma.share.upsert.mockResolvedValue(roomShare());
-        userResolver.resolveUsername.mockResolvedValue({ id: 'newbie', username: 'newbie' });
+        userResolver.resolveUsername.mockResolvedValue({
+          id: "newbie",
+          username: "newbie",
+        });
 
-        await service.create('member-1', { ...ROOM, granteeUsername: 'newbie' });
+        await service.create("member-1", {
+          ...ROOM,
+          granteeUsername: "newbie",
+        });
+
+        expect(prisma.share.upsert).toHaveBeenCalled();
+      });
+
+      it("stamps a member-made invite with the room owner, not the inviter", async () => {
+        prisma.share.findMany.mockResolvedValue([
+          roomShare({
+            id: "share-a",
+            ownerUserId: "owner-1",
+            granteeUserId: "member-1",
+            permGrant: true,
+          }),
+        ]);
+        prisma.share.upsert.mockResolvedValue(roomShare());
+        userResolver.resolveUsername.mockResolvedValue({
+          id: "newbie",
+          username: "newbie",
+        });
+
+        await service.create("member-1", {
+          ...ROOM,
+          granteeUsername: "newbie",
+        });
 
         // Otherwise the roster would end up with two owners of record and the
         // room's creator could no longer administer the member they invited.
         expect(prisma.share.upsert).toHaveBeenCalledWith(
           expect.objectContaining({
-            create: expect.objectContaining({ ownerUserId: 'owner-1' }),
+            create: expect.objectContaining({ ownerUserId: "owner-1" }),
           }),
         );
       });
 
-      it('refuses a member without permGrant', async () => {
+      it("refuses a member without permGrant", async () => {
         prisma.share.findMany.mockResolvedValue([
-          roomShare({ granteeUserId: 'member-1', permGrant: false }),
+          roomShare({ granteeUserId: "member-1", permGrant: false }),
         ]);
-        userResolver.resolveUsername.mockResolvedValue({ id: 'newbie', username: 'newbie' });
+        userResolver.resolveUsername.mockResolvedValue({
+          id: "newbie",
+          username: "newbie",
+        });
 
         await expect(
-          service.create('member-1', { ...ROOM, granteeUsername: 'newbie' }),
+          service.create("member-1", { ...ROOM, granteeUsername: "newbie" }),
         ).rejects.toThrow(ForbiddenException);
       });
 
-      it('refuses a stranger with no share on the room at all', async () => {
-        prisma.share.findMany.mockResolvedValue([roomShare({ granteeUserId: 'member-1' })]);
-        userResolver.resolveUsername.mockResolvedValue({ id: 'newbie', username: 'newbie' });
+      it("refuses a stranger with no share on the room at all", async () => {
+        prisma.share.findMany.mockResolvedValue([
+          roomShare({ granteeUserId: "member-1" }),
+        ]);
+        userResolver.resolveUsername.mockResolvedValue({
+          id: "newbie",
+          username: "newbie",
+        });
 
         await expect(
-          service.create('outsider', { ...ROOM, granteeUsername: 'newbie' }),
+          service.create("outsider", { ...ROOM, granteeUsername: "newbie" }),
         ).rejects.toThrow(ForbiddenException);
       });
 
-      it('lets the first caller establish the roster', async () => {
+      it("lets the first caller establish the roster", async () => {
         prisma.share.findMany.mockResolvedValue([]);
         prisma.share.upsert.mockResolvedValue(roomShare());
-        userResolver.resolveUsername.mockResolvedValue({ id: 'newbie', username: 'newbie' });
+        userResolver.resolveUsername.mockResolvedValue({
+          id: "newbie",
+          username: "newbie",
+        });
 
-        await service.create('creator-1', { ...ROOM, granteeUsername: 'newbie' });
+        await service.create("creator-1", {
+          ...ROOM,
+          granteeUsername: "newbie",
+        });
 
         expect(prisma.share.upsert).toHaveBeenCalledWith(
           expect.objectContaining({
-            create: expect.objectContaining({ ownerUserId: 'creator-1' }),
+            create: expect.objectContaining({ ownerUserId: "creator-1" }),
           }),
         );
       });
 
-      it('does not consult the roster for a file share', async () => {
+      it("does not consult the roster for a file share", async () => {
         prisma.share.upsert.mockResolvedValue(makeShare());
 
-        await service.create('anyone', {
-          resourceType: 'file',
-          resourceId: 'file-uuid-1',
-          granteeUsername: 'grantee-user',
+        await service.create("anyone", {
+          resourceType: "file",
+          resourceId: "file-uuid-1",
+          granteeUsername: "grantee-user",
         });
 
         // Unchanged behaviour: sharing never verified the claim for a file, and
@@ -556,100 +661,136 @@ describe('SharesService', () => {
       });
     });
 
-    describe('revoke', () => {
-      it('lets a permGrant holder remove another member', async () => {
+    describe("revoke", () => {
+      it("lets a permGrant holder remove another member", async () => {
         prisma.share.findFirst
-          .mockResolvedValueOnce(roomShare({ id: 'share-b', granteeUserId: 'member-2' }))
-          .mockResolvedValueOnce(roomShare({ granteeUserId: 'member-1', permGrant: true }));
+          .mockResolvedValueOnce(
+            roomShare({ id: "share-b", granteeUserId: "member-2" }),
+          )
+          .mockResolvedValueOnce(
+            roomShare({ granteeUserId: "member-1", permGrant: true }),
+          );
         prisma.share.update.mockResolvedValue(roomShare());
 
-        await service.revoke('member-1', 'share-b');
+        await service.revoke("member-1", "share-b");
 
         expect(prisma.share.update).toHaveBeenCalledWith({
-          where: { id: 'share-b' },
+          where: { id: "share-b" },
           data: { revokedAt: expect.any(Date) },
         });
       });
 
-      it('lets a member leave by revoking their own share', async () => {
+      it("lets a member leave by revoking their own share", async () => {
         prisma.share.findFirst.mockResolvedValue(
-          roomShare({ id: 'share-b', granteeUserId: 'member-2', permGrant: false }),
+          roomShare({
+            id: "share-b",
+            granteeUserId: "member-2",
+            permGrant: false,
+          }),
         );
         prisma.share.update.mockResolvedValue(roomShare());
 
-        await service.revoke('member-2', 'share-b');
+        await service.revoke("member-2", "share-b");
 
         expect(prisma.share.update).toHaveBeenCalled();
       });
 
-      it('does not let a grantee revoke their own share on a file', async () => {
+      it("does not let a grantee revoke their own share on a file", async () => {
         prisma.share.findFirst.mockResolvedValue(
-          makeShare({ id: 'share-b', granteeUserId: 'grantee-1' }),
+          makeShare({ id: "share-b", granteeUserId: "grantee-1" }),
         );
 
         // Leaving is a group concept. On a file, removing a share stays the
         // owner's decision.
-        await expect(service.revoke('grantee-1', 'share-b')).rejects.toThrow(ForbiddenException);
+        await expect(service.revoke("grantee-1", "share-b")).rejects.toThrow(
+          ForbiddenException,
+        );
       });
 
-      it('refuses a member without permGrant removing someone else', async () => {
-        prisma.share.findFirst
-          .mockResolvedValueOnce(roomShare({ id: 'share-b', granteeUserId: 'member-2' }))
-          .mockResolvedValueOnce(roomShare({ granteeUserId: 'member-1', permGrant: false }));
-
-        await expect(service.revoke('member-1', 'share-b')).rejects.toThrow(ForbiddenException);
-      });
-    });
-
-    describe('update', () => {
-      it('lets a permGrant holder edit a share, including their own row', async () => {
+      it("refuses a member without permGrant removing someone else", async () => {
         prisma.share.findFirst
           .mockResolvedValueOnce(
-            roomShare({ id: 'share-b', granteeUserId: 'member-1', permGrant: true }),
+            roomShare({ id: "share-b", granteeUserId: "member-2" }),
           )
-          .mockResolvedValueOnce(roomShare({ granteeUserId: 'member-1', permGrant: true }));
-        prisma.share.update.mockResolvedValue(roomShare());
+          .mockResolvedValueOnce(
+            roomShare({ granteeUserId: "member-1", permGrant: false }),
+          );
 
-        // permGrant lets you administer the roster, and that includes this row,
-        // so this is allowed — the guard that matters is that `revoke`'s
-        // self-leave path does NOT extend to update.
-        await service.update('member-1', 'share-b', { write: true });
-
-        expect(prisma.share.update).toHaveBeenCalled();
-      });
-
-      it('refuses a plain member editing a share', async () => {
-        prisma.share.findFirst
-          .mockResolvedValueOnce(roomShare({ id: 'share-b', granteeUserId: 'member-2' }))
-          .mockResolvedValueOnce(roomShare({ granteeUserId: 'member-1', permGrant: false }));
-
-        await expect(service.update('member-1', 'share-b', { write: true })).rejects.toThrow(
+        await expect(service.revoke("member-1", "share-b")).rejects.toThrow(
           ForbiddenException,
         );
       });
     });
 
-    describe('other resource types are untouched', () => {
-      it.each(['trip', 'file', 'folder'])(
-        'refuses a permGrant holder administering a %s share',
-        async (resourceType) => {
-          prisma.share.findFirst.mockResolvedValue(
-            makeShare({ id: 'share-b', resourceType, granteeUserId: 'member-2' }),
+    describe("update", () => {
+      it("lets a permGrant holder edit a share, including their own row", async () => {
+        prisma.share.findFirst
+          .mockResolvedValueOnce(
+            roomShare({
+              id: "share-b",
+              granteeUserId: "member-1",
+              permGrant: true,
+            }),
+          )
+          .mockResolvedValueOnce(
+            roomShare({ granteeUserId: "member-1", permGrant: true }),
+          );
+        prisma.share.update.mockResolvedValue(roomShare());
+
+        // permGrant lets you administer the roster, and that includes this row,
+        // so this is allowed — the guard that matters is that `revoke`'s
+        // self-leave path does NOT extend to update.
+        await service.update("member-1", "share-b", { write: true });
+
+        expect(prisma.share.update).toHaveBeenCalled();
+      });
+
+      it("refuses a plain member editing a share", async () => {
+        prisma.share.findFirst
+          .mockResolvedValueOnce(
+            roomShare({ id: "share-b", granteeUserId: "member-2" }),
+          )
+          .mockResolvedValueOnce(
+            roomShare({ granteeUserId: "member-1", permGrant: false }),
           );
 
-          await expect(service.revoke('member-1', 'share-b')).rejects.toThrow(ForbiddenException);
+        await expect(
+          service.update("member-1", "share-b", { write: true }),
+        ).rejects.toThrow(ForbiddenException);
+      });
+    });
+
+    describe("other resource types are untouched", () => {
+      it.each(["trip", "file", "folder"])(
+        "refuses a permGrant holder administering a %s share",
+        async (resourceType) => {
+          prisma.share.findFirst.mockResolvedValue(
+            makeShare({
+              id: "share-b",
+              resourceType,
+              granteeUserId: "member-2",
+            }),
+          );
+
+          await expect(service.revoke("member-1", "share-b")).rejects.toThrow(
+            ForbiddenException,
+          );
           // The permGrant lookup is group-only, so it is never even reached.
           expect(prisma.share.findFirst).toHaveBeenCalledTimes(1);
         },
       );
 
-      it('still lets the owner administer a trip share', async () => {
+      it("still lets the owner administer a trip share", async () => {
         prisma.share.findFirst.mockResolvedValue(
-          makeShare({ id: 'share-b', resourceType: 'trip', ownerUserId: 'owner-1' }),
+          makeShare({
+            id: "share-b",
+            resourceType: "trip",
+            ownerUserId: "owner-1",
+          }),
         );
         prisma.share.update.mockResolvedValue(makeShare());
 
-        await service.revoke('owner-1', 'share-b');
+        await service.revoke("owner-1", "share-b");
 
         expect(prisma.share.update).toHaveBeenCalled();
       });
@@ -658,33 +799,33 @@ describe('SharesService', () => {
 
   // --- grantForService / revokeForService (service-authorised, explicit owner) ---
 
-  describe('grantForService', () => {
+  describe("grantForService", () => {
     const GRANT = {
-      resourceType: 'room',
-      resourceId: 'room-uuid-1',
-      ownerUserId: 'owner-1',
-      granteeUsername: 'grantee-user',
+      resourceType: "room",
+      resourceId: "room-uuid-1",
+      ownerUserId: "owner-1",
+      granteeUsername: "grantee-user",
     };
 
-    it('publishes sharing.share.granted in the same transaction', async () => {
+    it("publishes sharing.share.granted in the same transaction", async () => {
       prisma.share.upsert.mockResolvedValue(
-        makeShare({ resourceType: 'room', resourceId: 'room-uuid-1' }),
+        makeShare({ resourceType: "room", resourceId: "room-uuid-1" }),
       );
 
       await service.grantForService(GRANT);
 
       expect(enqueueEvent).toHaveBeenCalledWith(
-        'sharing.share.granted',
+        "sharing.share.granted",
         expect.objectContaining({
-          resourceType: 'room',
-          resourceId: 'room-uuid-1',
-          userId: 'grantee-1',
+          resourceType: "room",
+          resourceId: "room-uuid-1",
+          userId: "grantee-1",
         }),
         { tx: prisma },
       );
     });
 
-    it('stamps the owner the caller supplied, not the acting user', async () => {
+    it("stamps the owner the caller supplied, not the acting user", async () => {
       prisma.share.upsert.mockResolvedValue(makeShare());
 
       await service.grantForService(GRANT);
@@ -693,24 +834,27 @@ describe('SharesService', () => {
       // they may have had nothing to do with.
       expect(prisma.share.upsert).toHaveBeenCalledWith(
         expect.objectContaining({
-          create: expect.objectContaining({ ownerUserId: 'owner-1' }),
+          create: expect.objectContaining({ ownerUserId: "owner-1" }),
         }),
       );
     });
 
-    it('defaults a room member to write but not grant', async () => {
+    it("defaults a room member to write but not grant", async () => {
       prisma.share.upsert.mockResolvedValue(makeShare());
 
       await service.grantForService(GRANT);
 
       expect(prisma.share.upsert).toHaveBeenCalledWith(
         expect.objectContaining({
-          create: expect.objectContaining({ permWrite: true, permGrant: false }),
+          create: expect.objectContaining({
+            permWrite: true,
+            permGrant: false,
+          }),
         }),
       );
     });
 
-    it('honours an explicit grant flag', async () => {
+    it("honours an explicit grant flag", async () => {
       prisma.share.upsert.mockResolvedValue(makeShare());
 
       await service.grantForService({ ...GRANT, grant: true });
@@ -722,7 +866,7 @@ describe('SharesService', () => {
       );
     });
 
-    it('clears revokedAt, so re-inviting someone removed works', async () => {
+    it("clears revokedAt, so re-inviting someone removed works", async () => {
       prisma.share.upsert.mockResolvedValue(makeShare());
 
       await service.grantForService(GRANT);
@@ -734,111 +878,136 @@ describe('SharesService', () => {
       );
     });
 
-    it('takes a grantee id without a username lookup', async () => {
+    it("takes a grantee id without a username lookup", async () => {
       prisma.share.upsert.mockResolvedValue(makeShare());
 
       await service.grantForService({
         ...GRANT,
         granteeUsername: undefined,
-        granteeUserId: 'grantee-1',
+        granteeUserId: "grantee-1",
       });
 
       expect(userResolver.resolveUsername).not.toHaveBeenCalled();
     });
 
-    it('refuses granting the owner access to their own resource', async () => {
+    it("refuses granting the owner access to their own resource", async () => {
       userResolver.resolveUsername.mockResolvedValue({
-        id: 'owner-1',
-        username: 'owner-user',
+        id: "owner-1",
+        username: "owner-user",
       });
 
-      await expect(service.grantForService(GRANT)).rejects.toThrow(BadRequestException);
+      await expect(service.grantForService(GRANT)).rejects.toThrow(
+        BadRequestException,
+      );
     });
   });
 
-  describe('revokeForService', () => {
-    it('revokes the active share for that grantee and publishes it', async () => {
-      const active = makeShare({ id: 'share-9', resourceType: 'room', resourceId: 'room-uuid-1' });
+  describe("revokeForService", () => {
+    it("revokes the active share for that grantee and publishes it", async () => {
+      const active = makeShare({
+        id: "share-9",
+        resourceType: "room",
+        resourceId: "room-uuid-1",
+      });
       prisma.share.findFirst.mockResolvedValue(active);
 
-      await service.revokeForService('room', 'room-uuid-1', 'grantee-1');
+      await service.revokeForService("room", "room-uuid-1", "grantee-1");
 
       expect(prisma.share.findFirst).toHaveBeenCalledWith({
         where: {
-          resourceType: 'room',
-          resourceId: 'room-uuid-1',
-          granteeUserId: 'grantee-1',
+          resourceType: "room",
+          resourceId: "room-uuid-1",
+          granteeUserId: "grantee-1",
           revokedAt: null,
         },
       });
       expect(prisma.share.update).toHaveBeenCalledWith({
-        where: { id: 'share-9' },
+        where: { id: "share-9" },
         data: { revokedAt: expect.any(Date) },
       });
       expect(enqueueEvent).toHaveBeenCalledWith(
-        'sharing.share.revoked',
-        expect.objectContaining({ shareId: 'share-9', resourceType: 'room', userId: 'grantee-1' }),
+        "sharing.share.revoked",
+        expect.objectContaining({
+          shareId: "share-9",
+          resourceType: "room",
+          userId: "grantee-1",
+        }),
         { tx: prisma },
       );
     });
 
-    it('is idempotent when nobody matches', async () => {
+    it("is idempotent when nobody matches", async () => {
       prisma.share.findFirst.mockResolvedValue(null);
 
       // The caller's intent — this person has no access — is satisfied either way.
       await expect(
-        service.revokeForService('room', 'room-uuid-1', 'ghost'),
+        service.revokeForService("room", "room-uuid-1", "ghost"),
       ).resolves.toBeUndefined();
       expect(prisma.share.update).not.toHaveBeenCalled();
       expect(enqueueEvent).not.toHaveBeenCalled();
     });
   });
 
-  describe('removeAllForUser', () => {
-    it('announces the active shares, then deletes every share the user owned or held', async () => {
+  describe("removeAllForUser", () => {
+    it("announces the active shares, then deletes every share the user owned or held", async () => {
       prisma.share.findMany.mockResolvedValue([
-        makeShare({ id: 's1', ownerUserId: 'gone', granteeUserId: 'g1' }),
-        makeShare({ id: 's2', ownerUserId: 'o2', granteeUserId: 'gone' }),
+        makeShare({ id: "s1", ownerUserId: "gone", granteeUserId: "g1" }),
+        makeShare({ id: "s2", ownerUserId: "o2", granteeUserId: "gone" }),
       ]);
       prisma.share.deleteMany.mockResolvedValue({ count: 3 });
 
-      await expect(service.removeAllForUser('gone')).resolves.toBe(3);
+      await expect(service.removeAllForUser("gone")).resolves.toBe(3);
 
-      const involving = { OR: [{ ownerUserId: 'gone' }, { granteeUserId: 'gone' }] };
+      const involving = {
+        OR: [{ ownerUserId: "gone" }, { granteeUserId: "gone" }],
+      };
       expect(prisma.share.findMany).toHaveBeenCalledWith({
         where: { ...involving, revokedAt: null },
       });
       expect(enqueueEvent.mock.calls.map((c) => [c[0], c[1].shareId])).toEqual([
-        ['sharing.share.revoked', 's1'],
-        ['sharing.share.revoked', 's2'],
+        ["sharing.share.revoked", "s1"],
+        ["sharing.share.revoked", "s2"],
       ]);
-      expect(prisma.share.deleteMany).toHaveBeenCalledWith({ where: involving });
+      expect(prisma.share.deleteMany).toHaveBeenCalledWith({
+        where: involving,
+      });
     });
   });
 
-  describe('revokeAllForResource', () => {
-    it('ends every active share on the resource and announces each', async () => {
+  describe("revokeAllForResource", () => {
+    it("ends every active share on the resource and announces each", async () => {
       prisma.share.findMany.mockResolvedValue([
-        makeShare({ id: 's1', granteeUserId: 'g1' }),
-        makeShare({ id: 's2', granteeUserId: 'g2' }),
+        makeShare({ id: "s1", granteeUserId: "g1" }),
+        makeShare({ id: "s2", granteeUserId: "g2" }),
       ]);
 
-      await expect(service.revokeAllForResource('file', 'file-uuid-1')).resolves.toBe(2);
+      await expect(
+        service.revokeAllForResource("file", "file-uuid-1"),
+      ).resolves.toBe(2);
 
       expect(prisma.share.findMany).toHaveBeenCalledWith({
-        where: { resourceType: 'file', resourceId: 'file-uuid-1', revokedAt: null },
+        where: {
+          resourceType: "file",
+          resourceId: "file-uuid-1",
+          revokedAt: null,
+        },
       });
       expect(prisma.share.updateMany).toHaveBeenCalledWith({
-        where: { id: { in: ['s1', 's2'] } },
+        where: { id: { in: ["s1", "s2"] } },
         data: { revokedAt: expect.any(Date) },
       });
-      expect(enqueueEvent.mock.calls.map((c) => c[1].userId)).toEqual(['g1', 'g2']);
+      expect(enqueueEvent.mock.calls.map((c) => c[1].userId)).toEqual([
+        "g1",
+        "g2",
+      ]);
     });
 
-    it('is a no-op when nothing is active', async () => {
+    it("is a no-op when nothing is active", async () => {
       prisma.share.findMany.mockResolvedValue([]);
 
-      await expect(service.revokeAllForResource('file', 'gone')).resolves.toBe(0);
+      await expect(service.revokeAllForResource("file", "gone")).resolves.toBe(
+        0,
+      );
       expect(prisma.share.updateMany).not.toHaveBeenCalled();
       expect(enqueueEvent).not.toHaveBeenCalled();
     });
@@ -846,53 +1015,83 @@ describe('SharesService', () => {
 
   // --- listGrantedTo (backs "your rooms" without mirroring shares) ---
 
-  describe('listGrantedTo', () => {
-    it('projects each active share to its resource and rights', async () => {
+  describe("listGrantedTo", () => {
+    it("projects each active share to its resource and rights", async () => {
       prisma.share.findMany.mockResolvedValue([
-        makeShare({ resourceType: 'room', resourceId: 'room-1', permGrant: true }),
-        makeShare({ resourceType: 'trip', resourceId: 'trip-1', permWrite: true }),
+        makeShare({
+          resourceType: "room",
+          resourceId: "room-1",
+          permGrant: true,
+        }),
+        makeShare({
+          resourceType: "trip",
+          resourceId: "trip-1",
+          permWrite: true,
+        }),
       ]);
 
-      await expect(service.listGrantedTo('member-1')).resolves.toEqual([
-        { resourceType: 'room', resourceId: 'room-1', permWrite: false, permGrant: true },
-        { resourceType: 'trip', resourceId: 'trip-1', permWrite: true, permGrant: false },
+      await expect(service.listGrantedTo("member-1")).resolves.toEqual([
+        {
+          resourceType: "room",
+          resourceId: "room-1",
+          permWrite: false,
+          permGrant: true,
+        },
+        {
+          resourceType: "trip",
+          resourceId: "trip-1",
+          permWrite: true,
+          permGrant: false,
+        },
       ]);
     });
 
-    it('narrows to one resource type when asked', async () => {
+    it("narrows to one resource type when asked", async () => {
       prisma.share.findMany.mockResolvedValue([]);
 
-      await service.listGrantedTo('member-1', 'room');
+      await service.listGrantedTo("member-1", "room");
 
       expect(prisma.share.findMany).toHaveBeenCalledWith(
         expect.objectContaining({
-          where: expect.objectContaining({ granteeUserId: 'member-1', resourceType: 'room' }),
+          where: expect.objectContaining({
+            granteeUserId: "member-1",
+            resourceType: "room",
+          }),
         }),
       );
     });
 
-    it('excludes revoked and expired shares', async () => {
+    it("excludes revoked and expired shares", async () => {
       prisma.share.findMany.mockResolvedValue([]);
 
-      await service.listGrantedTo('member-1');
+      await service.listGrantedTo("member-1");
 
       const where = prisma.share.findMany.mock.calls[0]![0]!.where!;
       expect(where.revokedAt).toBeNull();
-      expect(where.OR).toEqual([{ expiresAt: null }, { expiresAt: { gt: expect.any(Date) } }]);
+      expect(where.OR).toEqual([
+        { expiresAt: null },
+        { expiresAt: { gt: expect.any(Date) } },
+      ]);
     });
   });
 
   // --- checkMembership (single-subject authorization for nexus-realtime) ---
 
-  describe('checkMembership', () => {
-    it('reports the resource owner as a member with full rights', async () => {
+  describe("checkMembership", () => {
+    it("reports the resource owner as a member with full rights", async () => {
       prisma.share.findMany.mockResolvedValue([
-        makeShare({ resourceType: 'room', ownerUserId: 'owner-1', granteeUserId: 'member-1' }),
+        makeShare({
+          resourceType: "room",
+          ownerUserId: "owner-1",
+          granteeUserId: "member-1",
+        }),
       ]);
 
       // The owner never holds a share of their own, so they would otherwise
       // read as a non-member of their own room.
-      await expect(service.checkMembership('room', 'room-uuid-1', 'owner-1')).resolves.toEqual({
+      await expect(
+        service.checkMembership("room", "room-uuid-1", "owner-1"),
+      ).resolves.toEqual({
         member: true,
         owner: true,
         permWrite: true,
@@ -900,17 +1099,19 @@ describe('SharesService', () => {
       });
     });
 
-    it('reports a grantee with their own flags', async () => {
+    it("reports a grantee with their own flags", async () => {
       prisma.share.findMany.mockResolvedValue([
         makeShare({
-          resourceType: 'room',
-          granteeUserId: 'member-1',
+          resourceType: "room",
+          granteeUserId: "member-1",
           permWrite: true,
           permGrant: true,
         }),
       ]);
 
-      await expect(service.checkMembership('room', 'room-uuid-1', 'member-1')).resolves.toEqual({
+      await expect(
+        service.checkMembership("room", "room-uuid-1", "member-1"),
+      ).resolves.toEqual({
         member: true,
         owner: false,
         permWrite: true,
@@ -918,12 +1119,14 @@ describe('SharesService', () => {
       });
     });
 
-    it('reports a non-member', async () => {
+    it("reports a non-member", async () => {
       prisma.share.findMany.mockResolvedValue([
-        makeShare({ resourceType: 'room', granteeUserId: 'member-1' }),
+        makeShare({ resourceType: "room", granteeUserId: "member-1" }),
       ]);
 
-      await expect(service.checkMembership('room', 'room-uuid-1', 'outsider')).resolves.toEqual({
+      await expect(
+        service.checkMembership("room", "room-uuid-1", "outsider"),
+      ).resolves.toEqual({
         member: false,
         owner: false,
         permWrite: false,
@@ -931,10 +1134,12 @@ describe('SharesService', () => {
       });
     });
 
-    it('reports a non-member on a resource with no shares at all', async () => {
+    it("reports a non-member on a resource with no shares at all", async () => {
       prisma.share.findMany.mockResolvedValue([]);
 
-      await expect(service.checkMembership('room', 'room-uuid-1', 'anyone')).resolves.toEqual({
+      await expect(
+        service.checkMembership("room", "room-uuid-1", "anyone"),
+      ).resolves.toEqual({
         member: false,
         owner: false,
         permWrite: false,
@@ -945,13 +1150,21 @@ describe('SharesService', () => {
 
   // --- listByResource (backs the internal, DelegationGuard-protected route) ---
 
-  describe('listByResource', () => {
-    it('returns active shares for the resource regardless of owner', async () => {
-      const shareA = makeShare({ id: 'share-a', ownerUserId: 'owner-1', resourceType: 'trip' });
-      const shareB = makeShare({ id: 'share-b', ownerUserId: 'owner-2', resourceType: 'trip' });
+  describe("listByResource", () => {
+    it("returns active shares for the resource regardless of owner", async () => {
+      const shareA = makeShare({
+        id: "share-a",
+        ownerUserId: "owner-1",
+        resourceType: "trip",
+      });
+      const shareB = makeShare({
+        id: "share-b",
+        ownerUserId: "owner-2",
+        resourceType: "trip",
+      });
       prisma.share.findMany.mockResolvedValue([shareA, shareB]);
 
-      const result = await service.listByResource('trip', 'trip-uuid-1');
+      const result = await service.listByResource("trip", "trip-uuid-1");
 
       // Same minimal projection as the user-facing path — never the full row.
       expect(result).toEqual([
@@ -973,24 +1186,24 @@ describe('SharesService', () => {
       expect(prisma.share.findMany).toHaveBeenCalledWith(
         expect.objectContaining({
           where: expect.objectContaining({
-            resourceType: 'trip',
-            resourceId: 'trip-uuid-1',
+            resourceType: "trip",
+            resourceId: "trip-uuid-1",
             revokedAt: null,
           }),
         }),
       );
     });
 
-    it('is not scoped to a single owner (unlike list())', async () => {
+    it("is not scoped to a single owner (unlike list())", async () => {
       prisma.share.findMany.mockResolvedValue([]);
 
-      await service.listByResource('trip', 'trip-uuid-1');
+      await service.listByResource("trip", "trip-uuid-1");
 
       const call = prisma.share.findMany.mock.calls[0]![0] as {
         where: Record<string, unknown>;
       };
-      expect(call.where).not.toHaveProperty('ownerUserId');
-      expect(call.where).not.toHaveProperty('granteeUserId');
+      expect(call.where).not.toHaveProperty("ownerUserId");
+      expect(call.where).not.toHaveProperty("granteeUserId");
     });
   });
 });

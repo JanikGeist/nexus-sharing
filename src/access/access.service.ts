@@ -1,8 +1,12 @@
-import { ForbiddenException, Injectable, InternalServerErrorException } from '@nestjs/common';
-import * as jwt from 'jsonwebtoken';
-import type { PublicLink, Share } from '@prisma/client';
-import { SharesService } from '../shares/shares.service';
-import { LinksService } from '../links/links.service';
+import {
+  ForbiddenException,
+  Injectable,
+  InternalServerErrorException,
+} from "@nestjs/common";
+import * as jwt from "jsonwebtoken";
+import type { PublicLink, Share } from "@prisma/client";
+import { SharesService } from "../shares/shares.service";
+import { LinksService } from "../links/links.service";
 
 export interface Permissions {
   read: boolean;
@@ -45,23 +49,28 @@ export class AccessService {
     );
 
     if (!share) {
-      throw new ForbiddenException('No active share for this resource');
+      throw new ForbiddenException("No active share for this resource");
     }
 
     const permissions = this.permissionsFromShare(share);
     const notifyChannels = this.parseChannels(share.notifyChannels);
     const notifyRateLimits = this.parseRateLimits(share.notifyRateLimits);
-    const accessToken = this.mintAccessToken(resourceType, resourceId, permissions, {
-      shareId: share.id,
-      actorId: requestingUserId,
-      actorUsername: share.granteeUsername,
-      ownerUserId: share.ownerUserId,
-      notifyOnUpload: share.notifyOnUpload,
-      notifyOnDelete: share.notifyOnDelete,
-      notifyOnModify: share.notifyOnModify,
-      notifyChannels,
-      notifyRateLimits,
-    });
+    const accessToken = this.mintAccessToken(
+      resourceType,
+      resourceId,
+      permissions,
+      {
+        shareId: share.id,
+        actorId: requestingUserId,
+        actorUsername: share.granteeUsername,
+        ownerUserId: share.ownerUserId,
+        notifyOnUpload: share.notifyOnUpload,
+        notifyOnDelete: share.notifyOnDelete,
+        notifyOnModify: share.notifyOnModify,
+        notifyChannels,
+        notifyRateLimits,
+      },
+    );
 
     return {
       accessToken,
@@ -76,20 +85,27 @@ export class AccessService {
    * Issues a short-lived access JWT for a public link.
    * The JWT is signed with SHARING_JWT_SECRET.
    */
-  async issuePublicLinkAccessToken(token: string): Promise<AccessTokenResponse> {
+  async issuePublicLinkAccessToken(
+    token: string,
+  ): Promise<AccessTokenResponse> {
     const link = await this.links.resolve(token);
     const permissions = this.permissionsFromLink(link);
     const notifyChannels = this.parseChannels(link.notifyChannels);
     const notifyRateLimits = this.parseRateLimits(link.notifyRateLimits);
-    const accessToken = this.mintAccessToken(link.resourceType, link.resourceId, permissions, {
-      shareId: link.id,
-      ownerUserId: link.ownerUserId,
-      notifyOnUpload: link.notifyOnUpload,
-      notifyOnDelete: link.notifyOnDelete,
-      notifyOnModify: link.notifyOnModify,
-      notifyChannels,
-      notifyRateLimits,
-    });
+    const accessToken = this.mintAccessToken(
+      link.resourceType,
+      link.resourceId,
+      permissions,
+      {
+        shareId: link.id,
+        ownerUserId: link.ownerUserId,
+        notifyOnUpload: link.notifyOnUpload,
+        notifyOnDelete: link.notifyOnDelete,
+        notifyOnModify: link.notifyOnModify,
+        notifyChannels,
+        notifyRateLimits,
+      },
+    );
 
     return {
       accessToken,
@@ -114,15 +130,18 @@ export class AccessService {
       notifyOnModify?: boolean;
       notifyChannels?: string[];
       notifyRateLimits?: Record<string, number | null>;
-    } = { ownerUserId: '' },
+    } = { ownerUserId: "" },
   ): string {
-    const secret = process.env['SHARING_JWT_SECRET'];
-    if (!secret) throw new InternalServerErrorException('Sharing JWT secret not configured');
+    const secret = process.env["SHARING_JWT_SECRET"];
+    if (!secret)
+      throw new InternalServerErrorException(
+        "Sharing JWT secret not configured",
+      );
 
     return jwt.sign({ resourceType, permissions, ...extra }, secret, {
-      algorithm: 'HS256',
+      algorithm: "HS256",
       subject: resourceId,
-      issuer: 'nexus-sharing',
+      issuer: "nexus-sharing",
       expiresIn: ACCESS_JWT_TTL_SECONDS,
     });
   }
@@ -130,7 +149,9 @@ export class AccessService {
   private parseRateLimits(raw: string): Record<string, number | null> {
     try {
       const parsed = JSON.parse(raw);
-      return parsed && typeof parsed === 'object' && !Array.isArray(parsed) ? parsed : {};
+      return parsed && typeof parsed === "object" && !Array.isArray(parsed)
+        ? parsed
+        : {};
     } catch {
       return {};
     }

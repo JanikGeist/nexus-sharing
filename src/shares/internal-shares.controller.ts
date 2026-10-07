@@ -8,14 +8,14 @@ import {
   Post,
   Query,
   UseGuards,
-} from '@nestjs/common';
-import { DelegationGuard } from '@janikgeist/nexus-authz';
-import { SharesService } from './shares.service';
-import { InternalListSharesQueryDto } from './dto/internal-list-shares-query.dto';
-import { InternalMembershipQueryDto } from './dto/internal-membership-query.dto';
-import { InternalGrantedQueryDto } from './dto/internal-granted-query.dto';
-import { InternalGrantDto } from './dto/internal-grant.dto';
-import { InternalRevokeDto } from './dto/internal-revoke.dto';
+} from "@nestjs/common";
+import { DelegationGuard } from "@janikgeist/nexus-authz";
+import { SharesService } from "./shares.service";
+import { InternalListSharesQueryDto } from "./dto/internal-list-shares-query.dto";
+import { InternalMembershipQueryDto } from "./dto/internal-membership-query.dto";
+import { InternalGrantedQueryDto } from "./dto/internal-granted-query.dto";
+import { InternalGrantDto } from "./dto/internal-grant.dto";
+import { InternalRevokeDto } from "./dto/internal-revoke.dto";
 
 /**
  * Service-to-service only — never routed through Traefik (see nexus-infra's
@@ -24,7 +24,7 @@ import { InternalRevokeDto } from './dto/internal-revoke.dto';
  * ALLOWED_CALLERS-checked token instead of ForwardedIdentityGuard, since the
  * caller here is a trusted internal service, not a browser session.
  */
-@Controller('internal/shares')
+@Controller("internal/shares")
 @UseGuards(DelegationGuard)
 export class InternalSharesController {
   constructor(private readonly shares: SharesService) {}
@@ -39,13 +39,17 @@ export class InternalSharesController {
    * above because callers use it per request: nexus-realtime authorizes a topic
    * subscription and every message send through here.
    */
-  @Get('check')
+  @Get("check")
   check(@Query() query: InternalMembershipQueryDto) {
-    return this.shares.checkMembership(query.resourceType, query.resourceId, query.userId);
+    return this.shares.checkMembership(
+      query.resourceType,
+      query.resourceId,
+      query.userId,
+    );
   }
 
   /** What one user holds, rather than who holds one resource. */
-  @Get('granted')
+  @Get("granted")
   granted(@Query() query: InternalGrantedQueryDto) {
     return this.shares.listGrantedTo(query.userId, query.resourceType);
   }
@@ -63,6 +67,10 @@ export class InternalSharesController {
   @Delete()
   @HttpCode(HttpStatus.NO_CONTENT)
   revoke(@Body() dto: InternalRevokeDto) {
-    return this.shares.revokeForService(dto.resourceType, dto.resourceId, dto.granteeUserId);
+    return this.shares.revokeForService(
+      dto.resourceType,
+      dto.resourceId,
+      dto.granteeUserId,
+    );
   }
 }

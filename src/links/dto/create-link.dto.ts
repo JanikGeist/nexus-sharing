@@ -8,11 +8,11 @@ import {
   IsString,
   IsUUID,
   MaxLength,
-} from 'class-validator';
+} from "class-validator";
 
 export class CreateLinkDto {
   @IsString()
-  @IsIn(['file', 'folder'])
+  @IsIn(["file", "folder"])
   @MaxLength(50)
   resourceType!: string;
 

@@ -10,9 +10,10 @@
  * document" would be a surprising disclosure, not a feature. Add a type here
  * only when co-visibility is genuinely part of what that resource means.
  */
-export const COLLABORATIVE_RESOURCE_TYPES = ['trip', 'room'] as const;
+export const COLLABORATIVE_RESOURCE_TYPES = ["trip", "room"] as const;
 
-export type CollaborativeResourceType = (typeof COLLABORATIVE_RESOURCE_TYPES)[number];
+export type CollaborativeResourceType =
+  (typeof COLLABORATIVE_RESOURCE_TYPES)[number];
 
 export function isCollaborativeResourceType(value: string): boolean {
   return (COLLABORATIVE_RESOURCE_TYPES as readonly string[]).includes(value);
@@ -32,7 +33,7 @@ export function isCollaborativeResourceType(value: string): boolean {
  * permGrant on a type that is not listed here is refused exactly as before, so
  * file and folder sharing are untouched by its existence.
  */
-export const GROUP_RESOURCE_TYPES = ['room'] as const;
+export const GROUP_RESOURCE_TYPES = ["room"] as const;
 
 export type GroupResourceType = (typeof GROUP_RESOURCE_TYPES)[number];
 
