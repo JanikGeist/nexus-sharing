@@ -6,7 +6,7 @@ import {
   IsOptional,
   IsString,
   MaxLength,
-} from 'class-validator';
+} from "class-validator";
 
 export class UpdateLinkDto {
   @IsOptional()

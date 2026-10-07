@@ -1,8 +1,8 @@
-import { IsIn, IsString, IsUUID, MaxLength } from 'class-validator';
+import { IsIn, IsString, IsUUID, MaxLength } from "class-validator";
 
 export class AccessTokenRequestDto {
   @IsString()
-  @IsIn(['file', 'folder', 'trip'])
+  @IsIn(["file", "folder", "trip"])
   @MaxLength(50)
   resourceType!: string;
 

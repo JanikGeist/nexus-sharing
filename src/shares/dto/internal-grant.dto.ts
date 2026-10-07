@@ -1,4 +1,11 @@
-import { IsBoolean, IsIn, IsOptional, IsString, IsUUID, MaxLength } from 'class-validator';
+import {
+  IsBoolean,
+  IsIn,
+  IsOptional,
+  IsString,
+  IsUUID,
+  MaxLength,
+} from "class-validator";
 
 /**
  * A grant made by a service that has already authorised it.
@@ -10,7 +17,7 @@ import { IsBoolean, IsIn, IsOptional, IsString, IsUUID, MaxLength } from 'class-
  */
 export class InternalGrantDto {
   @IsString()
-  @IsIn(['room'])
+  @IsIn(["room"])
   @MaxLength(50)
   resourceType!: string;
 

@@ -7,11 +7,11 @@ import {
   IsOptional,
   IsString,
   MaxLength,
-} from 'class-validator';
+} from "class-validator";
 
 export class CreateShareDto {
   @IsString()
-  @IsIn(['file', 'folder', 'trip', 'room'])
+  @IsIn(["file", "folder", "trip", "room"])
   @MaxLength(50)
   resourceType!: string;
 

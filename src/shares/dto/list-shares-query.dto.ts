@@ -1,10 +1,18 @@
-import { Type } from 'class-transformer';
-import { IsIn, IsInt, IsOptional, IsString, IsUUID, Max, Min } from 'class-validator';
+import { Type } from "class-transformer";
+import {
+  IsIn,
+  IsInt,
+  IsOptional,
+  IsString,
+  IsUUID,
+  Max,
+  Min,
+} from "class-validator";
 
 export class ListSharesQueryDto {
   @IsOptional()
   @IsString()
-  @IsIn(['file', 'folder', 'trip', 'room'])
+  @IsIn(["file", "folder", "trip", "room"])
   resourceType?: string;
 
   @IsOptional()

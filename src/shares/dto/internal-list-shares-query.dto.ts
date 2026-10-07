@@ -1,4 +1,4 @@
-import { IsIn, IsString, IsUUID, MaxLength } from 'class-validator';
+import { IsIn, IsString, IsUUID, MaxLength } from "class-validator";
 
 /**
  * Unlike ListSharesQueryDto (used by the owner-scoped GET /shares), both
@@ -7,7 +7,7 @@ import { IsIn, IsString, IsUUID, MaxLength } from 'class-validator';
  */
 export class InternalListSharesQueryDto {
   @IsString()
-  @IsIn(['file', 'folder', 'trip', 'room'])
+  @IsIn(["file", "folder", "trip", "room"])
   @MaxLength(50)
   resourceType!: string;
 

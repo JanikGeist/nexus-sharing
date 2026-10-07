@@ -1,8 +1,8 @@
-import { IsIn, IsString, IsUUID, MaxLength } from 'class-validator';
+import { IsIn, IsString, IsUUID, MaxLength } from "class-validator";
 
 export class InternalRevokeDto {
   @IsString()
-  @IsIn(['room'])
+  @IsIn(["room"])
   @MaxLength(50)
   resourceType!: string;
 

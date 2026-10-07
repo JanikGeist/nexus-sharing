@@ -1,10 +1,14 @@
-import { Injectable, Logger, OnModuleInit } from '@nestjs/common';
-import { EVENTS_EXCHANGE, MessageConsumers, PoisonMessageError } from '@janikgeist/nexus-messaging';
-import { SharesService } from '../shares/shares.service';
-import { LinksService } from '../links/links.service';
+import { Injectable, Logger, OnModuleInit } from "@nestjs/common";
+import {
+  EVENTS_EXCHANGE,
+  MessageConsumers,
+  PoisonMessageError,
+} from "@janikgeist/nexus-messaging";
+import { SharesService } from "../shares/shares.service";
+import { LinksService } from "../links/links.service";
 
 /** Published by nexus-user after an admin deleted a user. */
-export const USER_DELETED = 'user.user.deleted';
+export const USER_DELETED = "user.user.deleted";
 
 export interface UserDeleted {
   /** The deleted user's Keycloak sub. */
@@ -28,7 +32,7 @@ export class UserCleanupConsumer implements OnModuleInit {
 
   async onModuleInit(): Promise<void> {
     await this.consumers.register<UserDeleted>({
-      purpose: 'user-cleanup',
+      purpose: "user-cleanup",
       bindings: [{ exchange: EVENTS_EXCHANGE, routingKey: USER_DELETED }],
       validate: toUserDeleted,
       handle: async ({ data }) => {
@@ -44,8 +48,8 @@ export class UserCleanupConsumer implements OnModuleInit {
 
 export function toUserDeleted(data: unknown): UserDeleted {
   const userId = (data as { userId?: unknown } | null)?.userId;
-  if (typeof userId !== 'string' || userId === '') {
-    throw new PoisonMessageError('user.user.deleted without a userId');
+  if (typeof userId !== "string" || userId === "") {
+    throw new PoisonMessageError("user.user.deleted without a userId");
   }
   return { userId };
 }

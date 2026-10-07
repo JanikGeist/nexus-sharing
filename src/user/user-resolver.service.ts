@@ -1,5 +1,9 @@
-import { Injectable, InternalServerErrorException, NotFoundException } from '@nestjs/common';
-import { DelegationTokenService } from '@janikgeist/nexus-authz';
+import {
+  Injectable,
+  InternalServerErrorException,
+  NotFoundException,
+} from "@nestjs/common";
+import { DelegationTokenService } from "@janikgeist/nexus-authz";
 
 interface UserLookupResult {
   id: string;
@@ -15,7 +19,8 @@ export class UserResolverService {
    * endpoint, authenticated with a short-lived HMAC delegation JWT.
    */
   async resolveUsername(username: string): Promise<UserLookupResult> {
-    const baseUrl = process.env['NEXUS_USER_INTERNAL_URL'] ?? 'http://nexus-user';
+    const baseUrl =
+      process.env["NEXUS_USER_INTERNAL_URL"] ?? "http://nexus-user";
 
     const res = await fetch(
       `${baseUrl}/internal/users/lookup?username=${encodeURIComponent(username)}`,
@@ -29,7 +34,9 @@ export class UserResolverService {
     }
 
     if (!res.ok) {
-      throw new InternalServerErrorException('Failed to resolve username from nexus-user');
+      throw new InternalServerErrorException(
+        "Failed to resolve username from nexus-user",
+      );
     }
 
     return res.json() as Promise<UserLookupResult>;

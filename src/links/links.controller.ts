@@ -10,14 +10,18 @@ import {
   Post,
   Query,
   UseGuards,
-} from '@nestjs/common';
-import { CurrentIdentity, ForwardedIdentityGuard, type Identity } from '@janikgeist/nexus-authz';
-import { LinksService } from './links.service';
-import { CreateLinkDto } from './dto/create-link.dto';
-import { UpdateLinkDto } from './dto/update-link.dto';
-import { ListLinksQueryDto } from './dto/list-links-query.dto';
+} from "@nestjs/common";
+import {
+  CurrentIdentity,
+  ForwardedIdentityGuard,
+  type Identity,
+} from "@janikgeist/nexus-authz";
+import { LinksService } from "./links.service";
+import { CreateLinkDto } from "./dto/create-link.dto";
+import { UpdateLinkDto } from "./dto/update-link.dto";
+import { ListLinksQueryDto } from "./dto/list-links-query.dto";
 
-@Controller('links')
+@Controller("links")
 @UseGuards(ForwardedIdentityGuard)
 export class LinksController {
   constructor(private readonly links: LinksService) {}
@@ -28,27 +32,30 @@ export class LinksController {
   }
 
   @Get()
-  list(@CurrentIdentity() identity: Identity, @Query() query: ListLinksQueryDto) {
+  list(
+    @CurrentIdentity() identity: Identity,
+    @Query() query: ListLinksQueryDto,
+  ) {
     return this.links.list(identity.userId, query);
   }
 
-  @Get(':id')
-  get(@CurrentIdentity() identity: Identity, @Param('id') id: string) {
+  @Get(":id")
+  get(@CurrentIdentity() identity: Identity, @Param("id") id: string) {
     return this.links.get(identity.userId, id);
   }
 
-  @Patch(':id')
+  @Patch(":id")
   update(
     @CurrentIdentity() identity: Identity,
-    @Param('id') id: string,
+    @Param("id") id: string,
     @Body() dto: UpdateLinkDto,
   ) {
     return this.links.update(identity.userId, id, dto);
   }
 
-  @Delete(':id')
+  @Delete(":id")
   @HttpCode(HttpStatus.NO_CONTENT)
-  revoke(@CurrentIdentity() identity: Identity, @Param('id') id: string) {
+  revoke(@CurrentIdentity() identity: Identity, @Param("id") id: string) {
     return this.links.revoke(identity.userId, id);
   }
 }

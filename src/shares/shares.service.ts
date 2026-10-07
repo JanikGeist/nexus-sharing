@@ -3,18 +3,21 @@ import {
   ForbiddenException,
   Injectable,
   NotFoundException,
-} from '@nestjs/common';
-import type { Prisma, Share } from '@prisma/client';
-import { OutboxService } from '@janikgeist/nexus-messaging';
-import { PrismaService } from '../prisma/prisma.service';
-import { isCollaborativeResourceType, isGroupResourceType } from './resource-types';
-import type { CreateShareDto } from './dto/create-share.dto';
-import type { UpdateShareDto } from './dto/update-share.dto';
-import type { ListSharesQueryDto } from './dto/list-shares-query.dto';
-import type { InternalGrantDto } from './dto/internal-grant.dto';
-import { UserResolverService } from '../user/user-resolver.service';
+} from "@nestjs/common";
+import type { Prisma, Share } from "@prisma/client";
+import { OutboxService } from "@janikgeist/nexus-messaging";
+import { PrismaService } from "../prisma/prisma.service";
+import {
+  isCollaborativeResourceType,
+  isGroupResourceType,
+} from "./resource-types";
+import type { CreateShareDto } from "./dto/create-share.dto";
+import type { UpdateShareDto } from "./dto/update-share.dto";
+import type { ListSharesQueryDto } from "./dto/list-shares-query.dto";
+import type { InternalGrantDto } from "./dto/internal-grant.dto";
+import { UserResolverService } from "../user/user-resolver.service";
 
-export type ParsedShare = Omit<Share, 'notifyChannels' | 'notifyRateLimits'> & {
+export type ParsedShare = Omit<Share, "notifyChannels" | "notifyRateLimits"> & {
   notifyChannels: string[];
   notifyRateLimits: Record<string, number | null>;
 };
@@ -74,8 +77,8 @@ export interface ShareEventData {
   userId: string;
 }
 
-export const SHARE_GRANTED = 'sharing.share.granted';
-export const SHARE_REVOKED = 'sharing.share.revoked';
+export const SHARE_GRANTED = "sharing.share.granted";
+export const SHARE_REVOKED = "sharing.share.revoked";
 
 function shareEvent(share: Share): ShareEventData {
   return {
@@ -103,7 +106,9 @@ export class SharesService {
   ) {}
 
   /** Writes the share and its event in one transaction, so neither exists without the other. */
-  private grant(write: (tx: Prisma.TransactionClient) => Promise<Share>): Promise<Share> {
+  private grant(
+    write: (tx: Prisma.TransactionClient) => Promise<Share>,
+  ): Promise<Share> {
     return this.prisma.$transaction(async (tx) => {
       const share = await write(tx);
       await this.outbox.enqueueEvent(SHARE_GRANTED, shareEvent(share), { tx });
@@ -122,7 +127,7 @@ export class SharesService {
     }
     try {
       const v = JSON.parse(share.notifyRateLimits);
-      if (v && typeof v === 'object' && !Array.isArray(v)) notifyRateLimits = v;
+      if (v && typeof v === "object" && !Array.isArray(v)) notifyRateLimits = v;
     } catch {
       /* keep default */
     }
@@ -130,13 +135,19 @@ export class SharesService {
   }
 
   async create(actorUserId: string, dto: CreateShareDto): Promise<ParsedShare> {
-    const grantee = await this.userResolver.resolveUsername(dto.granteeUsername);
+    const grantee = await this.userResolver.resolveUsername(
+      dto.granteeUsername,
+    );
 
     if (grantee.id === actorUserId) {
-      throw new BadRequestException('Cannot share a resource with yourself');
+      throw new BadRequestException("Cannot share a resource with yourself");
     }
 
-    const ownerUserId = await this.resolveGrantOwner(actorUserId, dto.resourceType, dto.resourceId);
+    const ownerUserId = await this.resolveGrantOwner(
+      actorUserId,
+      dto.resourceType,
+      dto.resourceId,
+    );
 
     const expiresAt = dto.expiresAt ? new Date(dto.expiresAt) : null;
 
@@ -192,7 +203,10 @@ export class SharesService {
     );
   }
 
-  async list(ownerUserId: string, query: ListSharesQueryDto): Promise<SharePage> {
+  async list(
+    ownerUserId: string,
+    query: ListSharesQueryDto,
+  ): Promise<SharePage> {
     const limit = query.limit ?? 50;
 
     const items = await this.prisma.share.findMany({
@@ -204,7 +218,7 @@ export class SharesService {
       },
       take: limit + 1,
       ...(query.cursor ? { cursor: { id: query.cursor }, skip: 1 } : {}),
-      orderBy: { createdAt: 'desc' },
+      orderBy: { createdAt: "desc" },
     });
 
     const hasMore = items.length > limit;
@@ -216,7 +230,10 @@ export class SharesService {
     };
   }
 
-  async listGranted(granteeUserId: string, query: ListSharesQueryDto): Promise<SharePage> {
+  async listGranted(
+    granteeUserId: string,
+    query: ListSharesQueryDto,
+  ): Promise<SharePage> {
     const limit = query.limit ?? 50;
     const now = new Date();
 
@@ -230,7 +247,7 @@ export class SharesService {
       },
       take: limit + 1,
       ...(query.cursor ? { cursor: { id: query.cursor }, skip: 1 } : {}),
-      orderBy: { createdAt: 'desc' },
+      orderBy: { createdAt: "desc" },
     });
 
     const hasMore = items.length > limit;
@@ -246,7 +263,11 @@ export class SharesService {
     return this.parseShare(await this.getAdministrableShare(actorUserId, id));
   }
 
-  async update(actorUserId: string, id: string, dto: UpdateShareDto): Promise<ParsedShare> {
+  async update(
+    actorUserId: string,
+    id: string,
+    dto: UpdateShareDto,
+  ): Promise<ParsedShare> {
     await this.getAdministrableShare(actorUserId, id);
 
     return this.parseShare(
@@ -260,16 +281,24 @@ export class SharesService {
           ...(dto.expiresAt !== undefined
             ? { expiresAt: dto.expiresAt ? new Date(dto.expiresAt) : null }
             : {}),
-          ...(dto.notifyOnUpload !== undefined ? { notifyOnUpload: dto.notifyOnUpload } : {}),
-          ...(dto.notifyOnDelete !== undefined ? { notifyOnDelete: dto.notifyOnDelete } : {}),
-          ...(dto.notifyOnModify !== undefined ? { notifyOnModify: dto.notifyOnModify } : {}),
+          ...(dto.notifyOnUpload !== undefined
+            ? { notifyOnUpload: dto.notifyOnUpload }
+            : {}),
+          ...(dto.notifyOnDelete !== undefined
+            ? { notifyOnDelete: dto.notifyOnDelete }
+            : {}),
+          ...(dto.notifyOnModify !== undefined
+            ? { notifyOnModify: dto.notifyOnModify }
+            : {}),
           ...(dto.notifyChannels !== undefined
             ? { notifyChannels: JSON.stringify(dto.notifyChannels) }
             : {}),
           ...(dto.notifyRateLimits !== undefined
             ? { notifyRateLimits: JSON.stringify(dto.notifyRateLimits) }
             : {}),
-          ...(dto.message !== undefined ? { message: dto.message || null } : {}),
+          ...(dto.message !== undefined
+            ? { message: dto.message || null }
+            : {}),
         },
       }),
     );
@@ -277,7 +306,7 @@ export class SharesService {
 
   async revoke(actorUserId: string, id: string): Promise<void> {
     const share = await this.prisma.share.findFirst({ where: { id } });
-    if (!share) throw new NotFoundException('Share not found');
+    if (!share) throw new NotFoundException("Share not found");
 
     // Leaving. Anyone may drop their own membership of a group resource — you
     // do not need the room owner's permission to walk out of a conversation.
@@ -285,9 +314,14 @@ export class SharesService {
     // also make `update` self-serviceable: a member editing their own share
     // could otherwise grant themselves permGrant.
     const isLeaving =
-      share.granteeUserId === actorUserId && isGroupResourceType(share.resourceType);
+      share.granteeUserId === actorUserId &&
+      isGroupResourceType(share.resourceType);
     if (!isLeaving)
-      this.assertMayAdminister(actorUserId, share, await this.actorShareFor(actorUserId, share));
+      this.assertMayAdminister(
+        actorUserId,
+        share,
+        await this.actorShareFor(actorUserId, share),
+      );
 
     if (share.revokedAt !== null) return;
     await this.prisma.$transaction(async (tx) => {
@@ -342,14 +376,19 @@ export class SharesService {
       );
     }
 
-    const shares = await this.findActiveSharesForResource(resourceType, resourceId);
+    const shares = await this.findActiveSharesForResource(
+      resourceType,
+      resourceId,
+    );
     if (shares.length === 0) return [];
 
     const belongs = shares.some(
-      (s) => s.granteeUserId === requestingUserId || s.ownerUserId === requestingUserId,
+      (s) =>
+        s.granteeUserId === requestingUserId ||
+        s.ownerUserId === requestingUserId,
     );
     if (!belongs) {
-      throw new ForbiddenException('You do not have access to this resource');
+      throw new ForbiddenException("You do not have access to this resource");
     }
 
     return shares.map((s) => toShareMember(s));
@@ -364,8 +403,14 @@ export class SharesService {
    * Same minimal projection as the user-facing path: callers only need to know
    * who the members are, never their notification settings or share message.
    */
-  async listByResource(resourceType: string, resourceId: string): Promise<ShareMember[]> {
-    const shares = await this.findActiveSharesForResource(resourceType, resourceId);
+  async listByResource(
+    resourceType: string,
+    resourceId: string,
+  ): Promise<ShareMember[]> {
+    const shares = await this.findActiveSharesForResource(
+      resourceType,
+      resourceId,
+    );
     return shares.map((s) => toShareMember(s));
   }
 
@@ -384,7 +429,10 @@ export class SharesService {
     resourceId: string,
     userId: string,
   ): Promise<MembershipCheck> {
-    const shares = await this.findActiveSharesForResource(resourceType, resourceId);
+    const shares = await this.findActiveSharesForResource(
+      resourceType,
+      resourceId,
+    );
 
     if (shares.some((s) => s.ownerUserId === userId)) {
       return { member: true, owner: true, permWrite: true, permGrant: true };
@@ -392,7 +440,12 @@ export class SharesService {
 
     const share = shares.find((s) => s.granteeUserId === userId);
     if (!share) {
-      return { member: false, owner: false, permWrite: false, permGrant: false };
+      return {
+        member: false,
+        owner: false,
+        permWrite: false,
+        permGrant: false,
+      };
     }
 
     return {
@@ -418,11 +471,11 @@ export class SharesService {
    */
   async grantForService(dto: InternalGrantDto): Promise<ParsedShare> {
     const grantee = dto.granteeUserId
-      ? { id: dto.granteeUserId, username: dto.granteeUsername ?? '' }
-      : await this.userResolver.resolveUsername(dto.granteeUsername ?? '');
+      ? { id: dto.granteeUserId, username: dto.granteeUsername ?? "" }
+      : await this.userResolver.resolveUsername(dto.granteeUsername ?? "");
 
     if (grantee.id === dto.ownerUserId) {
-      throw new BadRequestException('The resource owner already has access');
+      throw new BadRequestException("The resource owner already has access");
     }
 
     const permissions = {
@@ -482,7 +535,10 @@ export class SharesService {
         where: { resourceType, resourceId, granteeUserId, revokedAt: null },
       });
       if (!active) return;
-      await tx.share.update({ where: { id: active.id }, data: { revokedAt: new Date() } });
+      await tx.share.update({
+        where: { id: active.id },
+        data: { revokedAt: new Date() },
+      });
       await this.outbox.enqueueEvent(SHARE_REVOKED, shareEvent(active), { tx });
     });
   }
@@ -492,7 +548,10 @@ export class SharesService {
    * nexus-files hard-deleted), announcing each one like any other revocation.
    * Idempotent: a second call finds nothing active. Returns how many ended.
    */
-  async revokeAllForResource(resourceType: string, resourceId: string): Promise<number> {
+  async revokeAllForResource(
+    resourceType: string,
+    resourceId: string,
+  ): Promise<number> {
     return this.prisma.$transaction(async (tx) => {
       const active = await tx.share.findMany({
         where: { resourceType, resourceId, revokedAt: null },
@@ -503,7 +562,9 @@ export class SharesService {
         data: { revokedAt: new Date() },
       });
       for (const share of active) {
-        await this.outbox.enqueueEvent(SHARE_REVOKED, shareEvent(share), { tx });
+        await this.outbox.enqueueEvent(SHARE_REVOKED, shareEvent(share), {
+          tx,
+        });
       }
       return active.length;
     });
@@ -516,11 +577,17 @@ export class SharesService {
    * user remains. Idempotent. Returns how many rows were deleted.
    */
   async removeAllForUser(userId: string): Promise<number> {
-    const involving = { OR: [{ ownerUserId: userId }, { granteeUserId: userId }] };
+    const involving = {
+      OR: [{ ownerUserId: userId }, { granteeUserId: userId }],
+    };
     return this.prisma.$transaction(async (tx) => {
-      const active = await tx.share.findMany({ where: { ...involving, revokedAt: null } });
+      const active = await tx.share.findMany({
+        where: { ...involving, revokedAt: null },
+      });
       for (const share of active) {
-        await this.outbox.enqueueEvent(SHARE_REVOKED, shareEvent(share), { tx });
+        await this.outbox.enqueueEvent(SHARE_REVOKED, shareEvent(share), {
+          tx,
+        });
       }
       const { count } = await tx.share.deleteMany({ where: involving });
       return count;
@@ -535,7 +602,10 @@ export class SharesService {
    * are not included — an owner holds no share of their own, so callers that
    * care must union this with whatever they consider ownership.
    */
-  async listGrantedTo(userId: string, resourceType?: string): Promise<GrantedResource[]> {
+  async listGrantedTo(
+    userId: string,
+    resourceType?: string,
+  ): Promise<GrantedResource[]> {
     const now = new Date();
     const shares = await this.prisma.share.findMany({
       where: {
@@ -545,7 +615,7 @@ export class SharesService {
         ...(resourceType ? { resourceType } : {}),
       },
       take: 500,
-      orderBy: { createdAt: 'desc' },
+      orderBy: { createdAt: "desc" },
     });
 
     return shares.map((s) => ({
@@ -574,7 +644,7 @@ export class SharesService {
         OR: [{ expiresAt: null }, { expiresAt: { gt: now } }],
       },
       take: 500,
-      orderBy: { createdAt: 'desc' },
+      orderBy: { createdAt: "desc" },
     });
   }
 
@@ -586,10 +656,17 @@ export class SharesService {
    * which is what makes "any participant can manage the roster" possible
    * without handing that power to grantees of a shared document.
    */
-  private async getAdministrableShare(actorUserId: string, id: string): Promise<Share> {
+  private async getAdministrableShare(
+    actorUserId: string,
+    id: string,
+  ): Promise<Share> {
     const share = await this.prisma.share.findFirst({ where: { id } });
-    if (!share) throw new NotFoundException('Share not found');
-    this.assertMayAdminister(actorUserId, share, await this.actorShareFor(actorUserId, share));
+    if (!share) throw new NotFoundException("Share not found");
+    this.assertMayAdminister(
+      actorUserId,
+      share,
+      await this.actorShareFor(actorUserId, share),
+    );
     return share;
   }
 
@@ -598,16 +675,28 @@ export class SharesService {
    * for group resources — every other type decides on ownership alone, and a
    * query per authorization check would be pure cost there.
    */
-  private async actorShareFor(actorUserId: string, share: Share): Promise<Share | null> {
+  private async actorShareFor(
+    actorUserId: string,
+    share: Share,
+  ): Promise<Share | null> {
     if (share.ownerUserId === actorUserId) return null;
     if (!isGroupResourceType(share.resourceType)) return null;
-    return this.findActiveShareForGrantee(actorUserId, share.resourceType, share.resourceId);
+    return this.findActiveShareForGrantee(
+      actorUserId,
+      share.resourceType,
+      share.resourceId,
+    );
   }
 
-  private assertMayAdminister(actorUserId: string, share: Share, actorShare: Share | null): void {
+  private assertMayAdminister(
+    actorUserId: string,
+    share: Share,
+    actorShare: Share | null,
+  ): void {
     if (share.ownerUserId === actorUserId) return;
-    if (isGroupResourceType(share.resourceType) && actorShare?.permGrant) return;
-    throw new ForbiddenException('Access denied');
+    if (isGroupResourceType(share.resourceType) && actorShare?.permGrant)
+      return;
+    throw new ForbiddenException("Access denied");
   }
 
   /**
@@ -632,7 +721,10 @@ export class SharesService {
   ): Promise<string> {
     if (!isGroupResourceType(resourceType)) return actorUserId;
 
-    const existing = await this.findActiveSharesForResource(resourceType, resourceId);
+    const existing = await this.findActiveSharesForResource(
+      resourceType,
+      resourceId,
+    );
     const first = existing[0];
     // Nobody has been added yet, so this actor is establishing the roster.
     if (!first) return actorUserId;
@@ -642,6 +734,6 @@ export class SharesService {
     const actorShare = existing.find((s) => s.granteeUserId === actorUserId);
     if (actorShare?.permGrant) return first.ownerUserId;
 
-    throw new ForbiddenException('You may not add members to this resource');
+    throw new ForbiddenException("You may not add members to this resource");
   }
 }

@@ -1,4 +1,4 @@
-import { IsOptional, IsString, IsUUID, MaxLength } from 'class-validator';
+import { IsOptional, IsString, IsUUID, MaxLength } from "class-validator";
 
 /**
  * "What does this user have access to?" — the inverse of the resource-scoped

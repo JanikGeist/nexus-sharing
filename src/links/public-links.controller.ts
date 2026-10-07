@@ -1,5 +1,5 @@
-import { Controller, Get, Param } from '@nestjs/common';
-import { LinksService } from './links.service';
+import { Controller, Get, Param } from "@nestjs/common";
+import { LinksService } from "./links.service";
 
 export interface PublicLinkMetadata {
   resourceType: string;
@@ -18,12 +18,12 @@ export interface PublicLinkMetadata {
  * Unauthenticated endpoints — no ForwardedIdentityGuard.
  * These routes are exempted from Traefik JWT validation via the sharing-public router rule.
  */
-@Controller('public')
+@Controller("public")
 export class PublicLinksController {
   constructor(private readonly links: LinksService) {}
 
-  @Get(':token')
-  async resolve(@Param('token') token: string): Promise<PublicLinkMetadata> {
+  @Get(":token")
+  async resolve(@Param("token") token: string): Promise<PublicLinkMetadata> {
     const link = await this.links.resolve(token);
     return {
       resourceType: link.resourceType,
