@@ -45,6 +45,14 @@ export class ResourceOwnerService {
     });
   }
 
+  /** Forgets every resource a deleted user owned; returns how many. */
+  async removeAllForUser(ownerUserId: string): Promise<number> {
+    const { count } = await this.prisma.resourceOwner.deleteMany({
+      where: { ownerUserId },
+    });
+    return count;
+  }
+
   async ownerOf(
     resourceType: string,
     resourceId: string,
