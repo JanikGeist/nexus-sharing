@@ -11,6 +11,7 @@ import {
   isCollaborativeResourceType,
   isGroupResourceType,
 } from "./resource-types";
+import { ResourceOwnerService } from "./resource-owner.service";
 import type { CreateShareDto } from "./dto/create-share.dto";
 import type { UpdateShareDto } from "./dto/update-share.dto";
 import type { ListSharesQueryDto } from "./dto/list-shares-query.dto";
@@ -103,6 +104,7 @@ export class SharesService {
     private readonly prisma: PrismaService,
     private readonly userResolver: UserResolverService,
     private readonly outbox: OutboxService,
+    private readonly owners: ResourceOwnerService,
   ) {}
 
   /** Writes the share and its event in one transaction, so neither exists without the other. */
@@ -316,12 +318,7 @@ export class SharesService {
     const isLeaving =
       share.granteeUserId === actorUserId &&
       isGroupResourceType(share.resourceType);
-    if (!isLeaving)
-      this.assertMayAdminister(
-        actorUserId,
-        share,
-        await this.actorShareFor(actorUserId, share),
-      );
+    if (!isLeaving) await this.assertMayAdminister(actorUserId, share);
 
     if (share.revokedAt !== null) return;
     await this.prisma.$transaction(async (tx) => {
@@ -382,11 +379,15 @@ export class SharesService {
     );
     if (shares.length === 0) return [];
 
-    const belongs = shares.some(
-      (s) =>
-        s.granteeUserId === requestingUserId ||
-        s.ownerUserId === requestingUserId,
-    );
+    // The registry decides who owns it; the shares' ownerUserId only for a
+    // resource not registered yet (it may have been forged before the registry).
+    const registered = await this.owners.ownerOf(resourceType, resourceId);
+    const isOwner =
+      registered !== null
+        ? registered === requestingUserId
+        : shares.some((s) => s.ownerUserId === requestingUserId);
+    const belongs =
+      isOwner || shares.some((s) => s.granteeUserId === requestingUserId);
     if (!belongs) {
       throw new ForbiddenException("You do not have access to this resource");
     }
@@ -429,12 +430,23 @@ export class SharesService {
     resourceId: string,
     userId: string,
   ): Promise<MembershipCheck> {
+    // The registry first, and on its own: an owner holds no share, so for a
+    // resource nobody has been invited to yet this is the only thing that can
+    // say its creator belongs to it.
+    const registered = await this.owners.ownerOf(resourceType, resourceId);
+    if (registered === userId) {
+      return { member: true, owner: true, permWrite: true, permGrant: true };
+    }
+
     const shares = await this.findActiveSharesForResource(
       resourceType,
       resourceId,
     );
 
-    if (shares.some((s) => s.ownerUserId === userId)) {
+    // Owners of resources that predate the registry, and only those: once the
+    // registry names an owner, an ownerUserId on a share (possibly forged
+    // before the registry existed) no longer counts.
+    if (registered === null && shares.some((s) => s.ownerUserId === userId)) {
       return { member: true, owner: true, permWrite: true, permGrant: true };
     }
 
@@ -662,11 +674,7 @@ export class SharesService {
   ): Promise<Share> {
     const share = await this.prisma.share.findFirst({ where: { id } });
     if (!share) throw new NotFoundException("Share not found");
-    this.assertMayAdminister(
-      actorUserId,
-      share,
-      await this.actorShareFor(actorUserId, share),
-    );
+    await this.assertMayAdminister(actorUserId, share);
     return share;
   }
 
@@ -679,7 +687,6 @@ export class SharesService {
     actorUserId: string,
     share: Share,
   ): Promise<Share | null> {
-    if (share.ownerUserId === actorUserId) return null;
     if (!isGroupResourceType(share.resourceType)) return null;
     return this.findActiveShareForGrantee(
       actorUserId,
@@ -688,14 +695,47 @@ export class SharesService {
     );
   }
 
-  private assertMayAdminister(
+  /**
+   * Who owns a resource: the registry, else the owner stamped on its newest
+   * active share (resources not backfilled yet), else nobody can say.
+   */
+  async ownerOfRecord(
+    resourceType: string,
+    resourceId: string,
+  ): Promise<string | null> {
+    const registered = await this.owners.ownerOf(resourceType, resourceId);
+    if (registered !== null) return registered;
+    const [newest] = await this.findActiveSharesForResource(
+      resourceType,
+      resourceId,
+    );
+    return newest?.ownerUserId ?? null;
+  }
+
+  /**
+   * Whether this actor may edit or revoke someone else's share.
+   *
+   * Resolved against the owner of record rather than `share.ownerUserId`, which
+   * before the registry existed was whatever the share's creator claimed. A
+   * forged row named its forger as owner and so let them administer the roster
+   * of a resource they had nothing to do with.
+   */
+  private async assertMayAdminister(
     actorUserId: string,
     share: Share,
-    actorShare: Share | null,
-  ): void {
-    if (share.ownerUserId === actorUserId) return;
-    if (isGroupResourceType(share.resourceType) && actorShare?.permGrant)
-      return;
+  ): Promise<void> {
+    // The share row in hand already carries the share-derived owner, so this
+    // needs the registry lookup and not the rest of ownerOfRecord.
+    const registered = await this.owners.ownerOf(
+      share.resourceType,
+      share.resourceId,
+    );
+    const owner = registered ?? share.ownerUserId;
+    if (owner === actorUserId) return;
+    if (isGroupResourceType(share.resourceType)) {
+      const actorShare = await this.actorShareFor(actorUserId, share);
+      if (actorShare?.permGrant) return;
+    }
     throw new ForbiddenException("Access denied");
   }
 
@@ -703,36 +743,55 @@ export class SharesService {
    * Which user id a newly created share should be stamped with, and whether
    * this actor may create it at all.
    *
-   * For file, folder and trip nothing changes: the caller asserts ownership of
-   * the resource, the share records them as its owner, and the truth of that
-   * claim is enforced downstream by the service that actually holds the
-   * resource when the access token is redeemed.
+   * This used to return the actor verbatim for file, folder and trip, on the
+   * theory that the claim was enforced downstream when the access token was
+   * redeemed. It was not: nexus-files reads the token's ownerUserId only to
+   * decide who to notify, and nexus-vacations ignores it entirely. So anyone
+   * could name themselves owner of anyone else's resource and hand a chosen
+   * third party read, write and delete on it.
    *
-   * Group resources are stricter, because here the roster is not a claim about
-   * someone else's data — it IS the data. The actor must already be the owner
-   * or hold permGrant, and an invite made by a member is still stamped with the
-   * resource's original owner, so the roster keeps exactly one administrator of
-   * record no matter who did the inviting.
+   * Now every type resolves the same way, against two sources and no network
+   * call — a sharing service that has to know every resource-owning service in
+   * code is not a sharing service, so ownership is pushed in, never fetched
+   * out:
+   *
+   *  - the registry, which only a service holding a delegation token can write;
+   *  - failing that, the owner stamped on the resource's existing shares, for
+   *    resources shared before the registry existed and not yet backfilled.
+   *    Retire this once every owning service has backfilled and the audit
+   *    script reports no disagreements.
+   *
+   * If neither can vouch for the resource, nobody may claim it. An invite made
+   * by a permGrant member is still stamped with the resource's real owner, so
+   * the roster keeps exactly one administrator of record no matter who did the
+   * inviting.
    */
   private async resolveGrantOwner(
     actorUserId: string,
     resourceType: string,
     resourceId: string,
   ): Promise<string> {
-    if (!isGroupResourceType(resourceType)) return actorUserId;
+    const registered = await this.owners.ownerOf(resourceType, resourceId);
+    // The overwhelmingly common case — someone sharing their own thing — and
+    // the roster is not needed to answer it.
+    if (registered === actorUserId) return registered;
 
     const existing = await this.findActiveSharesForResource(
       resourceType,
       resourceId,
     );
-    const first = existing[0];
-    // Nobody has been added yet, so this actor is establishing the roster.
-    if (!first) return actorUserId;
+    const owner = registered ?? existing[0]?.ownerUserId ?? null;
 
-    if (first.ownerUserId === actorUserId) return first.ownerUserId;
+    // This is the line that used to read `return actorUserId`.
+    if (!owner)
+      throw new ForbiddenException("Cannot verify who owns this resource");
 
-    const actorShare = existing.find((s) => s.granteeUserId === actorUserId);
-    if (actorShare?.permGrant) return first.ownerUserId;
+    if (owner === actorUserId) return owner;
+
+    if (isGroupResourceType(resourceType)) {
+      const actorShare = existing.find((s) => s.granteeUserId === actorUserId);
+      if (actorShare?.permGrant) return owner;
+    }
 
     throw new ForbiddenException("You may not add members to this resource");
   }

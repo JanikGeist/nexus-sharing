@@ -6,6 +6,7 @@ import type {
 import { PoisonMessageError } from "@janikgeist/nexus-messaging";
 import type { SharesService } from "../../src/shares/shares.service";
 import type { LinksService } from "../../src/links/links.service";
+import type { ResourceOwnerService } from "../../src/shares/resource-owner.service";
 import {
   UserCleanupConsumer,
   toUserDeleted,
@@ -13,7 +14,7 @@ import {
 } from "../../src/cleanup/user-cleanup.consumer";
 
 describe("UserCleanupConsumer", () => {
-  it("removes the user’s shares and links on sharing.user-cleanup", async () => {
+  it("removes the user’s shares, links and owner records on sharing.user-cleanup", async () => {
     let definition: ConsumerDefinition<UserDeleted> | undefined;
     const consumers = {
       register: jest.fn(async (d: ConsumerDefinition<UserDeleted>) => {
@@ -22,10 +23,12 @@ describe("UserCleanupConsumer", () => {
     } as unknown as MessageConsumers;
     const shares = { removeAllForUser: jest.fn().mockResolvedValue(3) };
     const links = { removeAllForUser: jest.fn().mockResolvedValue(1) };
+    const owners = { removeAllForUser: jest.fn().mockResolvedValue(2) };
     await new UserCleanupConsumer(
       consumers,
       shares as unknown as SharesService,
       links as unknown as LinksService,
+      owners as unknown as ResourceOwnerService,
     ).onModuleInit();
 
     expect(definition!.purpose).toBe("user-cleanup");
@@ -37,6 +40,7 @@ describe("UserCleanupConsumer", () => {
     } as ReceivedMessage<UserDeleted>);
     expect(shares.removeAllForUser).toHaveBeenCalledWith("sub-1");
     expect(links.removeAllForUser).toHaveBeenCalledWith("sub-1");
+    expect(owners.removeAllForUser).toHaveBeenCalledWith("sub-1");
   });
 
   it("parks an event without a userId", () => {

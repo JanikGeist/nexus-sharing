@@ -7,6 +7,7 @@ import {
 import { randomBytes } from "crypto";
 import type { PublicLink } from "@prisma/client";
 import { PrismaService } from "../prisma/prisma.service";
+import { SharesService } from "../shares/shares.service";
 import type { CreateLinkDto } from "./dto/create-link.dto";
 import type { UpdateLinkDto } from "./dto/update-link.dto";
 import type { ListLinksQueryDto } from "./dto/list-links-query.dto";
@@ -18,9 +19,26 @@ export interface LinkPage {
 
 @Injectable()
 export class LinksService {
-  constructor(private readonly prisma: PrismaService) {}
+  constructor(
+    private readonly prisma: PrismaService,
+    private readonly shares: SharesService,
+  ) {}
 
+  /**
+   * A link hands read (and optionally write and delete) to anyone holding it,
+   * and nexus-files trusts the access token minted from it, so only the
+   * resource's owner of record may create one.
+   */
   async create(ownerUserId: string, dto: CreateLinkDto): Promise<PublicLink> {
+    const owner = await this.shares.ownerOfRecord(
+      dto.resourceType,
+      dto.resourceId,
+    );
+    if (!owner)
+      throw new ForbiddenException("Cannot verify who owns this resource");
+    if (owner !== ownerUserId)
+      throw new ForbiddenException("You may not share this resource");
+
     const token = randomBytes(32).toString("base64url");
     const expiresAt = dto.expiresAt ? new Date(dto.expiresAt) : null;
 

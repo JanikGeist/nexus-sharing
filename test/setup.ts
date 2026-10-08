@@ -4,3 +4,7 @@ process.env["INTERNAL_JWT_ISSUER"] ??= "http://auth.localhost";
 // MessagingModule validates this at boot. Port 1 refuses at once, so the
 // background connection fails fast instead of reaching a real broker.
 process.env["AMQP_URL"] ??= "amqp://sharing:test@127.0.0.1:1/nexus";
+// The services allowed to call /internal/* in the e2e test (nexus-meals is
+// allowed in but owns no resource type).
+process.env["ALLOWED_CALLERS"] ??=
+  "nexus-files,nexus-vacations,nexus-realtime,nexus-meals";
