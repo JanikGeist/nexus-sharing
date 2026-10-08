@@ -2,12 +2,18 @@ import {
   Body,
   Controller,
   Delete,
+  ForbiddenException,
   HttpCode,
   HttpStatus,
   Put,
+  Req,
   UseGuards,
 } from "@nestjs/common";
-import { DelegationGuard } from "@janikgeist/nexus-authz";
+import {
+  DelegationGuard,
+  type DelegatedRequest,
+} from "@janikgeist/nexus-authz";
+import { mayDeclareOwner } from "./resource-types";
 import { ResourceOwnerService } from "./resource-owner.service";
 import { SetResourceOwnerDto } from "./dto/set-resource-owner.dto";
 import { ClearResourceOwnerDto } from "./dto/clear-resource-owner.dto";
@@ -31,13 +37,29 @@ export class InternalResourcesController {
 
   @Put("owner")
   @HttpCode(HttpStatus.NO_CONTENT)
-  async setOwner(@Body() dto: SetResourceOwnerDto): Promise<void> {
+  async setOwner(
+    @Req() req: DelegatedRequest,
+    @Body() dto: SetResourceOwnerDto,
+  ): Promise<void> {
+    assertMayDeclare(req, dto.resourceType);
     await this.owners.set(dto.resourceType, dto.resourceId, dto.ownerUserId);
   }
 
   @Delete("owner")
   @HttpCode(HttpStatus.NO_CONTENT)
-  async clearOwner(@Body() dto: ClearResourceOwnerDto): Promise<void> {
+  async clearOwner(
+    @Req() req: DelegatedRequest,
+    @Body() dto: ClearResourceOwnerDto,
+  ): Promise<void> {
+    assertMayDeclare(req, dto.resourceType);
     await this.owners.clear(dto.resourceType, dto.resourceId);
+  }
+}
+
+function assertMayDeclare(req: DelegatedRequest, resourceType: string): void {
+  if (!mayDeclareOwner(req.delegation.caller, resourceType)) {
+    throw new ForbiddenException(
+      `${req.delegation.caller} may not declare the owner of a ${resourceType}`,
+    );
   }
 }
