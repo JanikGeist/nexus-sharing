@@ -379,11 +379,15 @@ export class SharesService {
     );
     if (shares.length === 0) return [];
 
-    const belongs = shares.some(
-      (s) =>
-        s.granteeUserId === requestingUserId ||
-        s.ownerUserId === requestingUserId,
-    );
+    // The registry decides who owns it; the shares' ownerUserId only for a
+    // resource not registered yet (it may have been forged before the registry).
+    const registered = await this.owners.ownerOf(resourceType, resourceId);
+    const isOwner =
+      registered !== null
+        ? registered === requestingUserId
+        : shares.some((s) => s.ownerUserId === requestingUserId);
+    const belongs =
+      isOwner || shares.some((s) => s.granteeUserId === requestingUserId);
     if (!belongs) {
       throw new ForbiddenException("You do not have access to this resource");
     }
@@ -439,9 +443,10 @@ export class SharesService {
       resourceId,
     );
 
-    // Owners of resources that predate the registry. Trustworthy now in a way
-    // it was not before: a forged ownerUserId can no longer be written.
-    if (shares.some((s) => s.ownerUserId === userId)) {
+    // Owners of resources that predate the registry, and only those: once the
+    // registry names an owner, an ownerUserId on a share (possibly forged
+    // before the registry existed) no longer counts.
+    if (registered === null && shares.some((s) => s.ownerUserId === userId)) {
       return { member: true, owner: true, permWrite: true, permGrant: true };
     }
 
@@ -688,6 +693,23 @@ export class SharesService {
       share.resourceType,
       share.resourceId,
     );
+  }
+
+  /**
+   * Who owns a resource: the registry, else the owner stamped on its newest
+   * active share (resources not backfilled yet), else nobody can say.
+   */
+  async ownerOfRecord(
+    resourceType: string,
+    resourceId: string,
+  ): Promise<string | null> {
+    const registered = await this.owners.ownerOf(resourceType, resourceId);
+    if (registered !== null) return registered;
+    const [newest] = await this.findActiveSharesForResource(
+      resourceType,
+      resourceId,
+    );
+    return newest?.ownerUserId ?? null;
   }
 
   /**

@@ -450,6 +450,29 @@ describe("SharesService", () => {
 
   // --- listMembersForGrantee (user-authorised co-grantee listing) ---
 
+  describe("ownerOfRecord", () => {
+    it("takes the registry over the shares", async () => {
+      owners.ownerOf.mockResolvedValue("owner-1");
+
+      await expect(service.ownerOfRecord("file", "f-1")).resolves.toBe(
+        "owner-1",
+      );
+      expect(prisma.share.findMany).not.toHaveBeenCalled();
+    });
+
+    it("falls back to the newest share's owner, else null", async () => {
+      prisma.share.findMany.mockResolvedValueOnce([
+        makeShare({ ownerUserId: "owner-2" }),
+      ]);
+      await expect(service.ownerOfRecord("file", "f-1")).resolves.toBe(
+        "owner-2",
+      );
+
+      prisma.share.findMany.mockResolvedValueOnce([]);
+      await expect(service.ownerOfRecord("file", "f-1")).resolves.toBeNull();
+    });
+  });
+
   describe("listMembersForGrantee", () => {
     const tripShares = [
       makeShare({
@@ -491,6 +514,23 @@ describe("SharesService", () => {
       );
 
       expect(result).toHaveLength(2);
+    });
+
+    it("does not let a forged share owner see a registered trip's roster", async () => {
+      owners.ownerOf.mockResolvedValue("owner-1");
+      prisma.share.findMany.mockResolvedValue([
+        ...tripShares,
+        makeShare({
+          id: "s-3",
+          ownerUserId: "attacker",
+          granteeUserId: "accomplice",
+          resourceType: "trip",
+        }),
+      ]);
+
+      await expect(
+        service.listMembersForGrantee("attacker", "trip", "trip-uuid-1"),
+      ).rejects.toThrow(ForbiddenException);
     });
 
     it("denies someone with no share on the resource", async () => {
@@ -597,6 +637,28 @@ describe("SharesService", () => {
       expect(prisma.share.upsert).not.toHaveBeenCalled();
     });
 
+    it.each(["file", "trip"])(
+      "refuses a %s nobody can vouch for (no registry row, no shares)",
+      async (resourceType) => {
+        // The exact branch that used to read `return actorUserId`.
+        owners.ownerOf.mockResolvedValue(null);
+        prisma.share.findMany.mockResolvedValue([]);
+        userResolver.resolveUsername.mockResolvedValue({
+          id: "accomplice",
+          username: "accomplice",
+        });
+
+        await expect(
+          service.create("attacker", {
+            resourceType,
+            resourceId: "res-uuid-1",
+            granteeUsername: "accomplice",
+          }),
+        ).rejects.toThrow("Cannot verify who owns this resource");
+        expect(prisma.share.upsert).not.toHaveBeenCalled();
+      },
+    );
+
     it("lets the registry outrank an owner forged onto an existing share", async () => {
       // A row written before the fix names the attacker. The registry is the
       // only entry a browser could never reach, so it wins.
@@ -687,6 +749,23 @@ describe("SharesService", () => {
           owner: true,
           permWrite: true,
           permGrant: true,
+        });
+      });
+
+      it("does not call a forged share owner an owner once the resource is registered", async () => {
+        // A share written before the fix names the attacker as owner.
+        owners.ownerOf.mockResolvedValue("owner-1");
+        prisma.share.findMany.mockResolvedValue([
+          makeShare({ ownerUserId: "attacker", granteeUserId: "accomplice" }),
+        ]);
+
+        await expect(
+          service.checkMembership("trip", "trip-uuid-1", "attacker"),
+        ).resolves.toEqual({
+          member: false,
+          owner: false,
+          permWrite: false,
+          permGrant: false,
         });
       });
 
