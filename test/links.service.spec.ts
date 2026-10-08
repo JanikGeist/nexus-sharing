@@ -7,6 +7,7 @@ import type { DeepMockProxy } from "jest-mock-extended";
 import { mockDeep } from "jest-mock-extended";
 import { LinksService } from "../src/links/links.service";
 import type { PrismaService } from "../src/prisma/prisma.service";
+import type { SharesService } from "../src/shares/shares.service";
 import type { PublicLink } from "@prisma/client";
 
 function makeLink(overrides: Partial<PublicLink> = {}): PublicLink {
@@ -37,15 +38,49 @@ function makeLink(overrides: Partial<PublicLink> = {}): PublicLink {
 describe("LinksService", () => {
   let service: LinksService;
   let prisma: DeepMockProxy<PrismaService>;
+  let shares: DeepMockProxy<SharesService>;
 
   beforeEach(() => {
     prisma = mockDeep<PrismaService>();
-    service = new LinksService(prisma as unknown as PrismaService);
+    shares = mockDeep<SharesService>();
+    shares.ownerOfRecord.mockResolvedValue("owner-1");
+    service = new LinksService(
+      prisma as unknown as PrismaService,
+      shares as unknown as SharesService,
+    );
   });
 
   // --- create ---
 
   describe("create", () => {
+    it("refuses a link to someone else's file", async () => {
+      // A link hands read/write/delete to whoever holds it, and nexus-files
+      // trusts the token minted from it.
+      shares.ownerOfRecord.mockResolvedValue("victim");
+
+      await expect(
+        service.create("attacker", {
+          resourceType: "file",
+          resourceId: "file-uuid-1",
+          write: true,
+          delete: true,
+        }),
+      ).rejects.toThrow(ForbiddenException);
+      expect(prisma.publicLink.create).not.toHaveBeenCalled();
+    });
+
+    it("refuses a link to a resource nobody can vouch for", async () => {
+      shares.ownerOfRecord.mockResolvedValue(null);
+
+      await expect(
+        service.create("owner-1", {
+          resourceType: "folder",
+          resourceId: "folder-uuid-1",
+        }),
+      ).rejects.toThrow("Cannot verify who owns this resource");
+      expect(prisma.publicLink.create).not.toHaveBeenCalled();
+    });
+
     it("creates a link with read-only permissions by default", async () => {
       const link = makeLink();
       prisma.publicLink.create.mockResolvedValue(link);
