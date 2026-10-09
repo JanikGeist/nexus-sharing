@@ -17,6 +17,7 @@ import type { CreateShareDto } from "./dto/create-share.dto";
 import type { UpdateShareDto } from "./dto/update-share.dto";
 import type { ListSharesQueryDto } from "./dto/list-shares-query.dto";
 import type { InternalGrantDto } from "./dto/internal-grant.dto";
+import type { InternalUpdateGrantDto } from "./dto/internal-update-grant.dto";
 import { UserResolverService } from "../user/user-resolver.service";
 
 export type ParsedShare = Omit<Share, "notifyChannels" | "notifyRateLimits"> & {
@@ -573,6 +574,30 @@ export class SharesService {
    * the caller's intent — that this person no longer has access — is satisfied
    * either way.
    */
+  /**
+   * Changes an existing member's write and grant flags, for a service that has
+   * authorised it (nexus-realtime's "can invite" toggle). The grant refuses an
+   * active share, so this is the one way a service edits one; a member who is
+   * not active is a 404 rather than a silent new membership.
+   */
+  async updateForService(dto: InternalUpdateGrantDto): Promise<ParsedShare> {
+    const active = await this.findActiveShareForGrantee(
+      dto.granteeUserId,
+      dto.resourceType,
+      dto.resourceId,
+    );
+    if (!active) throw new NotFoundException("Share not found");
+    return this.parseShare(
+      await this.prisma.share.update({
+        where: { id: active.id },
+        data: {
+          ...(dto.write !== undefined ? { permWrite: dto.write } : {}),
+          ...(dto.grant !== undefined ? { permGrant: dto.grant } : {}),
+        },
+      }),
+    );
+  }
+
   async revokeForService(
     resourceType: string,
     resourceId: string,
