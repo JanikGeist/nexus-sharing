@@ -1263,6 +1263,76 @@ describe("SharesService", () => {
     });
   });
 
+  describe("updateForService", () => {
+    const UPDATE = {
+      resourceType: "room",
+      resourceId: "room-uuid-1",
+      granteeUserId: "grantee-1",
+    };
+
+    it("changes only the flags it is given on the active share", async () => {
+      prisma.share.findFirst.mockResolvedValue(
+        makeShare({ id: "s-9", resourceType: "room", permWrite: true }),
+      );
+      prisma.share.update.mockResolvedValue(makeShare({ permGrant: true }));
+
+      await service.updateForService({ ...UPDATE, grant: true });
+
+      expect(prisma.share.update).toHaveBeenCalledWith({
+        where: { id: "s-9" },
+        data: { permGrant: true },
+      });
+    });
+
+    it("404s a member without an active share instead of creating one", async () => {
+      prisma.share.findFirst.mockResolvedValue(null);
+
+      await expect(
+        service.updateForService({ ...UPDATE, grant: true }),
+      ).rejects.toThrow(NotFoundException);
+      expect(prisma.share.update).not.toHaveBeenCalled();
+      expect(prisma.share.upsert).not.toHaveBeenCalled();
+    });
+  });
+
+  describe("no ownership from a share's stamp (TKT-116)", () => {
+    // An unregistered resource whose share names the actor as owner: before
+    // TKT-116 that stamp made them the owner.
+    beforeEach(() => {
+      owners.ownerOf.mockResolvedValue(null);
+    });
+
+    it.each([
+      ["get", (s: SharesService) => s.get("forger", "share-1")],
+      [
+        "update",
+        (s: SharesService) => s.update("forger", "share-1", { write: true }),
+      ],
+      ["revoke", (s: SharesService) => s.revoke("forger", "share-1")],
+    ])("%s: 404s the share's stamped owner", async (_, call) => {
+      prisma.share.findFirst.mockResolvedValue(
+        makeShare({ ownerUserId: "forger", granteeUserId: "accomplice" }),
+      );
+
+      await expect(call(service)).rejects.toThrow(NotFoundException);
+      expect(prisma.share.update).not.toHaveBeenCalled();
+    });
+
+    it("keeps the stamped owner out of a collaborative roster", async () => {
+      prisma.share.findMany.mockResolvedValue([
+        makeShare({
+          ownerUserId: "forger",
+          granteeUserId: "accomplice",
+          resourceType: "trip",
+        }),
+      ]);
+
+      await expect(
+        service.listMembersForGrantee("forger", "trip", "trip-uuid-1"),
+      ).rejects.toThrow(NotFoundException);
+    });
+  });
+
   describe("revokeForService", () => {
     it("revokes the active share for that grantee and publishes it", async () => {
       const active = makeShare({
