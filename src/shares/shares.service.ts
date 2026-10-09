@@ -1,5 +1,6 @@
 import {
   BadRequestException,
+  ConflictException,
   ForbiddenException,
   Injectable,
   NotFoundException,
@@ -16,6 +17,7 @@ import type { CreateShareDto } from "./dto/create-share.dto";
 import type { UpdateShareDto } from "./dto/update-share.dto";
 import type { ListSharesQueryDto } from "./dto/list-shares-query.dto";
 import type { InternalGrantDto } from "./dto/internal-grant.dto";
+import type { InternalUpdateGrantDto } from "./dto/internal-update-grant.dto";
 import { UserResolverService } from "../user/user-resolver.service";
 
 export type ParsedShare = Omit<Share, "notifyChannels" | "notifyRateLimits"> & {
@@ -154,8 +156,14 @@ export class SharesService {
     const expiresAt = dto.expiresAt ? new Date(dto.expiresAt) : null;
 
     return this.parseShare(
-      await this.grant((tx) =>
-        tx.share.upsert({
+      await this.grant(async (tx) => {
+        await this.assertNoActiveShare(
+          tx,
+          dto.resourceType,
+          dto.resourceId,
+          grantee.id,
+        );
+        return tx.share.upsert({
           where: {
             uq_share_resource_grantee: {
               resourceType: dto.resourceType,
@@ -200,9 +208,42 @@ export class SharesService {
             notifyRateLimits: JSON.stringify(dto.notifyRateLimits ?? {}),
             message: dto.message ?? null,
           },
-        }),
-      ),
+        });
+      }),
     );
+  }
+
+  /**
+   * Refuses to re-create a share that is still active.
+   *
+   * Creating used to be an upsert that overwrote whatever was there: anyone who
+   * could create a share on a resource could silently rewrite another grantee's
+   * permissions, expiry and notification settings, and for a group resource
+   * that meant any member with permGrant. Changing a share is `update`, by its
+   * administrator. A revoked or expired share is gone as far as anyone can see,
+   * so creating one again starts it afresh (an invite after a kick).
+   */
+  private async assertNoActiveShare(
+    tx: Prisma.TransactionClient,
+    resourceType: string,
+    resourceId: string,
+    granteeUserId: string,
+  ): Promise<void> {
+    const existing = await tx.share.findUnique({
+      where: {
+        uq_share_resource_grantee: { resourceType, resourceId, granteeUserId },
+      },
+      select: { revokedAt: true, expiresAt: true },
+    });
+    const active =
+      existing !== null &&
+      existing.revokedAt === null &&
+      (existing.expiresAt === null || existing.expiresAt > new Date());
+    if (active) {
+      throw new ConflictException(
+        "Already shared with this person; edit the share instead",
+      );
+    }
   }
 
   async list(
@@ -379,18 +420,14 @@ export class SharesService {
     );
     if (shares.length === 0) return [];
 
-    // The registry decides who owns it; the shares' ownerUserId only for a
-    // resource not registered yet (it may have been forged before the registry).
-    const registered = await this.owners.ownerOf(resourceType, resourceId);
+    // Only the registry says who owns it: a share's ownerUserId is whatever
+    // its creator claimed before the registry existed.
     const isOwner =
-      registered !== null
-        ? registered === requestingUserId
-        : shares.some((s) => s.ownerUserId === requestingUserId);
+      (await this.owners.ownerOf(resourceType, resourceId)) ===
+      requestingUserId;
     const belongs =
       isOwner || shares.some((s) => s.granteeUserId === requestingUserId);
-    if (!belongs) {
-      throw new ForbiddenException("You do not have access to this resource");
-    }
+    if (!belongs) throw new NotFoundException("Resource not found");
 
     return shares.map((s) => toShareMember(s));
   }
@@ -438,18 +475,12 @@ export class SharesService {
       return { member: true, owner: true, permWrite: true, permGrant: true };
     }
 
+    // Ownership is never inferred from shares: before the registry existed a
+    // share's ownerUserId was whatever its creator claimed (TKT-116).
     const shares = await this.findActiveSharesForResource(
       resourceType,
       resourceId,
     );
-
-    // Owners of resources that predate the registry, and only those: once the
-    // registry names an owner, an ownerUserId on a share (possibly forged
-    // before the registry existed) no longer counts.
-    if (registered === null && shares.some((s) => s.ownerUserId === userId)) {
-      return { member: true, owner: true, permWrite: true, permGrant: true };
-    }
-
     const share = shares.find((s) => s.granteeUserId === userId);
     if (!share) {
       return {
@@ -499,8 +530,14 @@ export class SharesService {
     };
 
     return this.parseShare(
-      await this.grant((tx) =>
-        tx.share.upsert({
+      await this.grant(async (tx) => {
+        await this.assertNoActiveShare(
+          tx,
+          dto.resourceType,
+          dto.resourceId,
+          grantee.id,
+        );
+        return tx.share.upsert({
           where: {
             uq_share_resource_grantee: {
               resourceType: dto.resourceType,
@@ -525,8 +562,8 @@ export class SharesService {
             ...permissions,
             revokedAt: null,
           },
-        }),
-      ),
+        });
+      }),
     );
   }
 
@@ -537,6 +574,30 @@ export class SharesService {
    * the caller's intent — that this person no longer has access — is satisfied
    * either way.
    */
+  /**
+   * Changes an existing member's write and grant flags, for a service that has
+   * authorised it (nexus-realtime's "can invite" toggle). The grant refuses an
+   * active share, so this is the one way a service edits one; a member who is
+   * not active is a 404 rather than a silent new membership.
+   */
+  async updateForService(dto: InternalUpdateGrantDto): Promise<ParsedShare> {
+    const active = await this.findActiveShareForGrantee(
+      dto.granteeUserId,
+      dto.resourceType,
+      dto.resourceId,
+    );
+    if (!active) throw new NotFoundException("Share not found");
+    return this.parseShare(
+      await this.prisma.share.update({
+        where: { id: active.id },
+        data: {
+          ...(dto.write !== undefined ? { permWrite: dto.write } : {}),
+          ...(dto.grant !== undefined ? { permGrant: dto.grant } : {}),
+        },
+      }),
+    );
+  }
+
   async revokeForService(
     resourceType: string,
     resourceId: string,
@@ -696,47 +757,44 @@ export class SharesService {
   }
 
   /**
-   * Who owns a resource: the registry, else the owner stamped on its newest
-   * active share (resources not backfilled yet), else nobody can say.
+   * Who owns a resource, according to the registry, or null if nobody has
+   * registered it.
+   *
+   * The registry is the only source. Until TKT-116 an unregistered resource
+   * fell back to the owner stamped on its shares, for resources that predated
+   * the registry; every owning service has since backfilled (0 disagreements
+   * in the 2026-10 audit), and that stamp is exactly what a forged share set.
    */
-  async ownerOfRecord(
+  ownerOfRecord(
     resourceType: string,
     resourceId: string,
   ): Promise<string | null> {
-    const registered = await this.owners.ownerOf(resourceType, resourceId);
-    if (registered !== null) return registered;
-    const [newest] = await this.findActiveSharesForResource(
-      resourceType,
-      resourceId,
-    );
-    return newest?.ownerUserId ?? null;
+    return this.owners.ownerOf(resourceType, resourceId);
   }
 
   /**
-   * Whether this actor may edit or revoke someone else's share.
+   * Whether this actor may see, edit or revoke someone else's share.
    *
    * Resolved against the owner of record rather than `share.ownerUserId`, which
    * before the registry existed was whatever the share's creator claimed. A
    * forged row named its forger as owner and so let them administer the roster
-   * of a resource they had nothing to do with.
+   * of a resource they had nothing to do with. Anyone else gets the same 404 as
+   * for a share that does not exist, so share ids can't be probed.
    */
   private async assertMayAdminister(
     actorUserId: string,
     share: Share,
   ): Promise<void> {
-    // The share row in hand already carries the share-derived owner, so this
-    // needs the registry lookup and not the rest of ownerOfRecord.
-    const registered = await this.owners.ownerOf(
+    const owner = await this.ownerOfRecord(
       share.resourceType,
       share.resourceId,
     );
-    const owner = registered ?? share.ownerUserId;
     if (owner === actorUserId) return;
     if (isGroupResourceType(share.resourceType)) {
       const actorShare = await this.actorShareFor(actorUserId, share);
       if (actorShare?.permGrant) return;
     }
-    throw new ForbiddenException("Access denied");
+    throw new NotFoundException("Share not found");
   }
 
   /**
@@ -750,20 +808,17 @@ export class SharesService {
    * could name themselves owner of anyone else's resource and hand a chosen
    * third party read, write and delete on it.
    *
-   * Now every type resolves the same way, against two sources and no network
+   * Now every type resolves the same way, against the registry and no network
    * call — a sharing service that has to know every resource-owning service in
    * code is not a sharing service, so ownership is pushed in, never fetched
-   * out:
+   * out, by the service that creates the resource over a delegation-guarded
+   * route.
    *
-   *  - the registry, which only a service holding a delegation token can write;
-   *  - failing that, the owner stamped on the resource's existing shares, for
-   *    resources shared before the registry existed and not yet backfilled.
-   *    Retire this once every owning service has backfilled and the audit
-   *    script reports no disagreements.
-   *
-   * If neither can vouch for the resource, nobody may claim it. An invite made
-   * by a permGrant member is still stamped with the resource's real owner, so
-   * the roster keeps exactly one administrator of record no matter who did the
+   * If the registry can't vouch for the resource, nobody may claim it. Someone
+   * who is neither its owner nor a member gets a 404, as if it did not exist;
+   * a member without permGrant may see it and gets a 403. An invite made by a
+   * permGrant member is still stamped with the resource's real owner, so the
+   * roster keeps exactly one administrator of record no matter who did the
    * inviting.
    */
   private async resolveGrantOwner(
@@ -771,28 +826,18 @@ export class SharesService {
     resourceType: string,
     resourceId: string,
   ): Promise<string> {
-    const registered = await this.owners.ownerOf(resourceType, resourceId);
-    // The overwhelmingly common case — someone sharing their own thing — and
-    // the roster is not needed to answer it.
-    if (registered === actorUserId) return registered;
-
-    const existing = await this.findActiveSharesForResource(
-      resourceType,
-      resourceId,
-    );
-    const owner = registered ?? existing[0]?.ownerUserId ?? null;
-
-    // This is the line that used to read `return actorUserId`.
-    if (!owner)
-      throw new ForbiddenException("Cannot verify who owns this resource");
-
+    const owner = await this.ownerOfRecord(resourceType, resourceId);
     if (owner === actorUserId) return owner;
 
-    if (isGroupResourceType(resourceType)) {
-      const actorShare = existing.find((s) => s.granteeUserId === actorUserId);
-      if (actorShare?.permGrant) return owner;
-    }
-
+    // This is where the code used to `return actorUserId`.
+    const actorShare = owner
+      ? (await this.findActiveSharesForResource(resourceType, resourceId)).find(
+          (s) => s.granteeUserId === actorUserId,
+        )
+      : undefined;
+    if (!owner || !actorShare)
+      throw new NotFoundException("Resource not found");
+    if (isGroupResourceType(resourceType) && actorShare.permGrant) return owner;
     throw new ForbiddenException("You may not add members to this resource");
   }
 }

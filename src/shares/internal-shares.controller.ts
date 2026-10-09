@@ -5,6 +5,7 @@ import {
   Get,
   HttpCode,
   HttpStatus,
+  Patch,
   Post,
   Query,
   UseGuards,
@@ -15,6 +16,7 @@ import { InternalListSharesQueryDto } from "./dto/internal-list-shares-query.dto
 import { InternalMembershipQueryDto } from "./dto/internal-membership-query.dto";
 import { InternalGrantedQueryDto } from "./dto/internal-granted-query.dto";
 import { InternalGrantDto } from "./dto/internal-grant.dto";
+import { InternalUpdateGrantDto } from "./dto/internal-update-grant.dto";
 import { InternalRevokeDto } from "./dto/internal-revoke.dto";
 
 /**
@@ -62,6 +64,12 @@ export class InternalSharesController {
   @Post()
   grant(@Body() dto: InternalGrantDto) {
     return this.shares.grantForService(dto);
+  }
+
+  /** Changes an existing member's flags; the grant above refuses an active share. */
+  @Patch()
+  update(@Body() dto: InternalUpdateGrantDto) {
+    return this.shares.updateForService(dto);
   }
 
   @Delete()

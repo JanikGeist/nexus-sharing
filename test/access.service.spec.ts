@@ -1,8 +1,4 @@
-import {
-  ForbiddenException,
-  GoneException,
-  NotFoundException,
-} from "@nestjs/common";
+import { GoneException, NotFoundException } from "@nestjs/common";
 import * as jwt from "jsonwebtoken";
 import { AccessService } from "../src/access/access.service";
 import type { SharesService } from "../src/shares/shares.service";
@@ -73,6 +69,8 @@ describe("AccessService", () => {
 
     sharesService = {
       findActiveShareForGrantee: jest.fn(),
+      // owner-1 registered the resource, as on makeShare() and makeLink().
+      ownerOfRecord: jest.fn().mockResolvedValue("owner-1"),
     } as unknown as jest.Mocked<SharesService>;
 
     linksService = {
@@ -139,12 +137,12 @@ describe("AccessService", () => {
       });
     });
 
-    it("throws ForbiddenException when no active share exists", async () => {
+    it("throws NotFoundException when no active share exists", async () => {
       sharesService.findActiveShareForGrantee.mockResolvedValue(null);
 
       await expect(
         service.issueShareAccessToken("grantee-1", "file", "file-uuid-1"),
-      ).rejects.toThrow(ForbiddenException);
+      ).rejects.toThrow(NotFoundException);
     });
 
     it("signs with SHARING_JWT_SECRET, not INTERNAL_JWT_SECRET", async () => {
@@ -188,6 +186,45 @@ describe("AccessService", () => {
   });
 
   // --- issuePublicLinkAccessToken ---
+
+  describe("owner of record (TKT-116)", () => {
+    function claims(token: string): { ownerUserId?: string } {
+      return jwt.verify(token, SHARING_SECRET) as { ownerUserId?: string };
+    }
+
+    it("puts the owner of record in a share token, not the share's stamp", async () => {
+      sharesService.findActiveShareForGrantee.mockResolvedValue(
+        makeShare({ ownerUserId: "forger" }),
+      );
+
+      const result = await service.issueShareAccessToken(
+        "grantee-1",
+        "file",
+        "file-uuid-1",
+      );
+
+      expect(claims(result.accessToken).ownerUserId).toBe("owner-1");
+    });
+
+    it("refuses a share token for a resource nobody registered", async () => {
+      sharesService.findActiveShareForGrantee.mockResolvedValue(makeShare());
+      sharesService.ownerOfRecord.mockResolvedValue(null);
+
+      await expect(
+        service.issueShareAccessToken("grantee-1", "file", "file-uuid-1"),
+      ).rejects.toThrow(NotFoundException);
+    });
+
+    it("stops honouring a link made by someone who isn't the owner", async () => {
+      linksService.resolve.mockResolvedValue(
+        makeLink({ ownerUserId: "forger" }),
+      );
+
+      await expect(
+        service.issuePublicLinkAccessToken("tok_abc"),
+      ).rejects.toThrow(NotFoundException);
+    });
+  });
 
   describe("issuePublicLinkAccessToken", () => {
     it("returns a valid access JWT for a public link", async () => {
