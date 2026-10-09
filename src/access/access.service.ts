@@ -1,7 +1,7 @@
 import {
-  ForbiddenException,
   Injectable,
   InternalServerErrorException,
+  NotFoundException,
 } from "@nestjs/common";
 import * as jwt from "jsonwebtoken";
 import type { PublicLink, Share } from "@prisma/client";
@@ -48,9 +48,13 @@ export class AccessService {
       resourceId,
     );
 
-    if (!share) {
-      throw new ForbiddenException("No active share for this resource");
-    }
+    // Not shared with this caller is the same 404 as not existing.
+    if (!share) throw new NotFoundException("Resource not found");
+    const ownerUserId = await this.shares.ownerOfRecord(
+      resourceType,
+      resourceId,
+    );
+    if (!ownerUserId) throw new NotFoundException("Resource not found");
 
     const permissions = this.permissionsFromShare(share);
     const notifyChannels = this.parseChannels(share.notifyChannels);
@@ -63,7 +67,9 @@ export class AccessService {
         shareId: share.id,
         actorId: requestingUserId,
         actorUsername: share.granteeUsername,
-        ownerUserId: share.ownerUserId,
+        // The owner of record, not the share's stamp: nexus-files checks it
+        // against the resource's actual owner before serving anything.
+        ownerUserId,
         notifyOnUpload: share.notifyOnUpload,
         notifyOnDelete: share.notifyOnDelete,
         notifyOnModify: share.notifyOnModify,
@@ -89,6 +95,15 @@ export class AccessService {
     token: string,
   ): Promise<AccessTokenResponse> {
     const link = await this.links.resolve(token);
+    // A link whose creator isn't the resource's owner (made before links
+    // required it) stops working rather than handing out someone else's file.
+    const ownerUserId = await this.shares.ownerOfRecord(
+      link.resourceType,
+      link.resourceId,
+    );
+    if (ownerUserId === null || ownerUserId !== link.ownerUserId) {
+      throw new NotFoundException("Public link not found or has been revoked");
+    }
     const permissions = this.permissionsFromLink(link);
     const notifyChannels = this.parseChannels(link.notifyChannels);
     const notifyRateLimits = this.parseRateLimits(link.notifyRateLimits);

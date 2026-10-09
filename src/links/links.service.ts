@@ -1,9 +1,4 @@
-import {
-  ForbiddenException,
-  GoneException,
-  Injectable,
-  NotFoundException,
-} from "@nestjs/common";
+import { GoneException, Injectable, NotFoundException } from "@nestjs/common";
 import { randomBytes } from "crypto";
 import type { PublicLink } from "@prisma/client";
 import { PrismaService } from "../prisma/prisma.service";
@@ -27,17 +22,16 @@ export class LinksService {
   /**
    * A link hands read (and optionally write and delete) to anyone holding it,
    * and nexus-files trusts the access token minted from it, so only the
-   * resource's owner of record may create one.
+   * resource's owner of record may create one. Anyone else gets a 404, as for a
+   * resource that does not exist.
    */
   async create(ownerUserId: string, dto: CreateLinkDto): Promise<PublicLink> {
     const owner = await this.shares.ownerOfRecord(
       dto.resourceType,
       dto.resourceId,
     );
-    if (!owner)
-      throw new ForbiddenException("Cannot verify who owns this resource");
-    if (owner !== ownerUserId)
-      throw new ForbiddenException("You may not share this resource");
+    if (owner === null || owner !== ownerUserId)
+      throw new NotFoundException("Resource not found");
 
     const token = randomBytes(32).toString("base64url");
     const expiresAt = dto.expiresAt ? new Date(dto.expiresAt) : null;
@@ -180,9 +174,8 @@ export class LinksService {
     id: string,
   ): Promise<PublicLink> {
     const link = await this.prisma.publicLink.findFirst({ where: { id } });
-    if (!link) throw new NotFoundException("Public link not found");
-    if (link.ownerUserId !== ownerUserId)
-      throw new ForbiddenException("Access denied");
+    if (!link || link.ownerUserId !== ownerUserId)
+      throw new NotFoundException("Public link not found");
     return link;
   }
 }

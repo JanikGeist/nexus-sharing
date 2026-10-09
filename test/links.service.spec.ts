@@ -1,8 +1,4 @@
-import {
-  ForbiddenException,
-  GoneException,
-  NotFoundException,
-} from "@nestjs/common";
+import { GoneException, NotFoundException } from "@nestjs/common";
 import type { DeepMockProxy } from "jest-mock-extended";
 import { mockDeep } from "jest-mock-extended";
 import { LinksService } from "../src/links/links.service";
@@ -65,7 +61,7 @@ describe("LinksService", () => {
           write: true,
           delete: true,
         }),
-      ).rejects.toThrow(ForbiddenException);
+      ).rejects.toThrow(NotFoundException);
       expect(prisma.publicLink.create).not.toHaveBeenCalled();
     });
 
@@ -77,7 +73,7 @@ describe("LinksService", () => {
           resourceType: "folder",
           resourceId: "folder-uuid-1",
         }),
-      ).rejects.toThrow("Cannot verify who owns this resource");
+      ).rejects.toThrow(NotFoundException);
       expect(prisma.publicLink.create).not.toHaveBeenCalled();
     });
 
@@ -190,13 +186,13 @@ describe("LinksService", () => {
       );
     });
 
-    it("throws ForbiddenException when caller is not the owner", async () => {
+    it("throws NotFoundException when caller is not the owner", async () => {
       prisma.publicLink.findFirst.mockResolvedValue(
         makeLink({ ownerUserId: "other-owner" }),
       );
       await expect(
         service.update("owner-1", "link-1", { message: "x" }),
-      ).rejects.toThrow(ForbiddenException);
+      ).rejects.toThrow(NotFoundException);
     });
   });
 
@@ -280,12 +276,12 @@ describe("LinksService", () => {
       );
     });
 
-    it("throws ForbiddenException when caller is not the owner", async () => {
+    it("throws NotFoundException when caller is not the owner", async () => {
       prisma.publicLink.findFirst.mockResolvedValue(
         makeLink({ ownerUserId: "other-owner" }),
       );
       await expect(service.revoke("owner-1", "link-1")).rejects.toThrow(
-        ForbiddenException,
+        NotFoundException,
       );
     });
 
@@ -306,12 +302,12 @@ describe("LinksService", () => {
       await expect(service.get("owner-1", "link-1")).resolves.toEqual(link);
     });
 
-    it("throws ForbiddenException when link belongs to another user", async () => {
+    it("throws NotFoundException when link belongs to another user", async () => {
       prisma.publicLink.findFirst.mockResolvedValue(
         makeLink({ ownerUserId: "other-owner" }),
       );
       await expect(service.get("owner-1", "link-1")).rejects.toThrow(
-        ForbiddenException,
+        NotFoundException,
       );
     });
   });
