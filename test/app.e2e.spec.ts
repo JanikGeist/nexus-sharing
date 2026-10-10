@@ -83,15 +83,18 @@ describe("HTTP pipeline (e2e)", () => {
   describe("/internal/resources/owner", () => {
     const FILE = "22222222-2222-4222-8222-222222222222";
     const OWNER = "33333333-3333-4333-8333-333333333333";
-    const bearer = (serviceName: string) =>
-      new DelegationTokenService(resolveAuthzOptions({ serviceName })).sign();
+    const bearer = (serviceName: string, userId?: string) =>
+      new DelegationTokenService(resolveAuthzOptions({ serviceName })).sign(
+        "nexus-sharing",
+        { userId },
+      );
 
     beforeEach(() => prisma.resourceOwner.upsert.mockClear());
 
     it("401s without a delegation token", async () => {
       await request(app.getHttpServer())
         .put("/internal/resources/owner")
-        .send({ resourceType: "file", resourceId: FILE, ownerUserId: OWNER })
+        .send({ resourceType: "file", resourceId: FILE })
         .expect(401)
         .expect("Content-Type", /^application\/problem\+json/);
       expect(prisma.resourceOwner.upsert).not.toHaveBeenCalled();
@@ -100,8 +103,8 @@ describe("HTTP pipeline (e2e)", () => {
     it("refuses a caller that is not in ALLOWED_CALLERS", async () => {
       await request(app.getHttpServer())
         .put("/internal/resources/owner")
-        .set("Authorization", `Bearer ${bearer("nexus-todos")}`)
-        .send({ resourceType: "file", resourceId: FILE, ownerUserId: OWNER })
+        .set("Authorization", `Bearer ${bearer("nexus-todos", OWNER)}`)
+        .send({ resourceType: "file", resourceId: FILE })
         .expect(403);
       expect(prisma.resourceOwner.upsert).not.toHaveBeenCalled();
     });
@@ -115,8 +118,8 @@ describe("HTTP pipeline (e2e)", () => {
       async (caller, resourceType) => {
         await request(app.getHttpServer())
           .put("/internal/resources/owner")
-          .set("Authorization", `Bearer ${bearer(caller)}`)
-          .send({ resourceType, resourceId: FILE, ownerUserId: OWNER })
+          .set("Authorization", `Bearer ${bearer(caller, OWNER)}`)
+          .send({ resourceType, resourceId: FILE })
           .expect(403);
         await request(app.getHttpServer())
           .delete("/internal/resources/owner")
@@ -130,19 +133,48 @@ describe("HTTP pipeline (e2e)", () => {
     it("400s an unknown type or a non-uuid id", async () => {
       const res = await request(app.getHttpServer())
         .put("/internal/resources/owner")
-        .set("Authorization", `Bearer ${bearer("nexus-files")}`)
-        .send({ resourceType: "recipe", resourceId: "x", ownerUserId: OWNER })
+        .set("Authorization", `Bearer ${bearer("nexus-files", OWNER)}`)
+        .send({ resourceType: "recipe", resourceId: "x" })
         .expect(400);
       expect(res.body.errors.map((e: { field: string }) => e.field)).toEqual(
         expect.arrayContaining(["resourceType", "resourceId"]),
       );
     });
 
-    it("registers and clears the owner for the service that owns the type", async () => {
+    it("401s a registration whose token names no owner", async () => {
       await request(app.getHttpServer())
         .put("/internal/resources/owner")
         .set("Authorization", `Bearer ${bearer("nexus-files")}`)
+        .send({ resourceType: "folder", resourceId: FILE })
+        .expect(401);
+      expect(prisma.resourceOwner.upsert).not.toHaveBeenCalled();
+    });
+
+    it("400s an owner in the body: it only comes from the token", async () => {
+      await request(app.getHttpServer())
+        .put("/internal/resources/owner")
+        .set("Authorization", `Bearer ${bearer("nexus-files", OWNER)}`)
         .send({ resourceType: "folder", resourceId: FILE, ownerUserId: OWNER })
+        .expect(400);
+      expect(prisma.resourceOwner.upsert).not.toHaveBeenCalled();
+    });
+
+    it("401s a token addressed to another service", async () => {
+      const token = new DelegationTokenService(
+        resolveAuthzOptions({ serviceName: "nexus-files" }),
+      ).sign("nexus-user", { userId: OWNER });
+      await request(app.getHttpServer())
+        .put("/internal/resources/owner")
+        .set("Authorization", `Bearer ${token}`)
+        .send({ resourceType: "folder", resourceId: FILE })
+        .expect(401);
+    });
+
+    it("registers and clears the owner for the service that owns the type", async () => {
+      await request(app.getHttpServer())
+        .put("/internal/resources/owner")
+        .set("Authorization", `Bearer ${bearer("nexus-files", OWNER)}`)
+        .send({ resourceType: "folder", resourceId: FILE })
         .expect(204);
       expect(prisma.resourceOwner.upsert).toHaveBeenCalledWith(
         expect.objectContaining({
