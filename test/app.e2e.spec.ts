@@ -230,19 +230,69 @@ describe("HTTP pipeline (e2e)", () => {
         .expect(401);
     });
 
-    it("keeps creating a share browser-only", async () => {
-      const token = await oidc.serviceToken(
-        "nexus-vacations",
-        "nexus-sharing",
-        {
-          userId: USER,
-        },
-      );
-      await request(app.getHttpServer())
-        .post("/shares")
-        .set("Authorization", `Bearer ${token}`)
-        .send({})
-        .expect(401);
-    });
+    const SHARE = "44444444-4444-4444-8444-444444444444";
+    const TRIP = "55555555-5555-4555-8555-555555555555";
+    type Call = [string, string, object?];
+    /** The routes nexus-vacations calls as the user. */
+    const DELEGATED: Call[] = [
+      ["get", "/shares/granted?resourceType=trip"],
+      ["get", `/shares/members?resourceType=trip&resourceId=${TRIP}`],
+      ["get", `/shares/${SHARE}`],
+      ["delete", `/shares/${SHARE}`],
+      [
+        "post",
+        "/shares/access-token",
+        { resourceType: "trip", resourceId: TRIP },
+      ],
+    ];
+    /** Changing shares and listing one's own stay browser-only. */
+    const BROWSER_ONLY: Call[] = [
+      [
+        "post",
+        "/shares",
+        { resourceType: "trip", resourceId: TRIP, granteeUsername: "x" },
+      ],
+      ["get", "/shares"],
+      ["patch", `/shares/${SHARE}`, { write: true }],
+    ];
+    const send = (
+      [method, path, body]: Call,
+      token: string,
+    ): Promise<request.Response> => {
+      const req = request(app.getHttpServer())
+        [method as "get"](path)
+        .set("Authorization", `Bearer ${token}`);
+      return body ? req.send(body) : req;
+    };
+    const exchanged = () =>
+      oidc.serviceToken("nexus-vacations", "nexus-sharing", { userId: USER });
+
+    it.each(DELEGATED)(
+      "%s %s gets past the guard on an exchanged token",
+      async (...call) => {
+        // The mocked database finds nothing, so the answer is the route's own
+        // (200/404), never the guard's 401/403.
+        const res = await send(call, await exchanged());
+        expect([401, 403]).not.toContain(res.status);
+      },
+    );
+
+    it.each(DELEGATED)(
+      "%s %s refuses the caller's own token, which names no user",
+      async (...call) => {
+        const token = await oidc.serviceToken(
+          "nexus-vacations",
+          "nexus-sharing",
+        );
+        expect((await send(call, token)).status).toBe(401);
+      },
+    );
+
+    it.each(BROWSER_ONLY)(
+      "%s %s refuses an exchanged token",
+      async (...call) => {
+        expect((await send(call, await exchanged())).status).toBe(401);
+      },
+    );
   });
 });
