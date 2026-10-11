@@ -6,9 +6,9 @@ import { OWNED_RESOURCE_TYPES } from "../resource-types";
  *
  * Restricted to the types on OWNED_RESOURCE_TYPES because a registry row is
  * what authorises granting: an unconstrained type here would let a caller claim
- * anything. The route is DelegationGuard-only and unroutable from a browser, so
- * the trust boundary is ALLOWED_CALLERS, not the user. The owner is not a body
- * field: it is the delegation token's `sub`.
+ * anything. The route is ServiceTokenGuard-only and unroutable from a browser, so
+ * the trust boundary is ALLOWED_CALLERS plus mayDeclareOwner, not the user: the
+ * owning service names the owner from its own records (TKT-125).
  */
 export class SetResourceOwnerDto {
   @IsString()
@@ -18,4 +18,7 @@ export class SetResourceOwnerDto {
 
   @IsUUID()
   resourceId!: string;
+
+  @IsUUID()
+  ownerUserId!: string;
 }

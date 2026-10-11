@@ -35,7 +35,7 @@ export class AccessService {
   /**
    * Issues a short-lived access JWT for a user-to-user share.
    * The JWT is signed with SHARING_JWT_SECRET — a secret dedicated to resource
-   * access tokens, separate from INTERNAL_JWT_SECRET (used for delegation JWTs).
+   * access tokens.
    */
   async issueShareAccessToken(
     requestingUserId: string,

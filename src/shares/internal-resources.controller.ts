@@ -1,5 +1,4 @@
 import {
-  BadRequestException,
   Body,
   Controller,
   Delete,
@@ -10,10 +9,8 @@ import {
   Req,
   UseGuards,
 } from "@nestjs/common";
-import { isUUID } from "class-validator";
 import {
-  DelegatedUserId,
-  DelegationGuard,
+  ServiceTokenGuard,
   type DelegatedRequest,
 } from "@janikgeist/nexus-authz";
 import { mayDeclareOwner } from "./resource-types";
@@ -27,15 +24,17 @@ import { ClearResourceOwnerDto } from "./dto/clear-resource-owner.dto";
  * Service-to-service only — never routed through Traefik (nexus-infra's
  * routers.yml has no rule for /internal/*), so a browser cannot reach it and
  * the ownership claims this service stores are only ever made by a service
- * holding a delegation token whose `caller` is in ALLOWED_CALLERS. The owner is
- * that token's `sub`, so it is signed together with the caller.
+ * holding its own Keycloak token (azp in ALLOWED_CALLERS), and only for the
+ * resource types it owns (mayDeclareOwner). The owner is a body field: the
+ * owning service states a fact about its own resource with its own authority,
+ * as a Zanzibar-style relation write (TKT-125), not as the user.
  *
  * That is the entire reason the registry can be trusted where
  * `shares.owner_user_id` could not: the browser-facing POST /shares infers
  * nothing about ownership any more, it looks it up here.
  */
 @Controller("internal/resources")
-@UseGuards(DelegationGuard)
+@UseGuards(ServiceTokenGuard)
 export class InternalResourcesController {
   constructor(private readonly owners: ResourceOwnerService) {}
 
@@ -43,14 +42,10 @@ export class InternalResourcesController {
   @HttpCode(HttpStatus.NO_CONTENT)
   async setOwner(
     @Req() req: DelegatedRequest,
-    @DelegatedUserId() ownerUserId: string,
     @Body() dto: SetResourceOwnerDto,
   ): Promise<void> {
     assertMayDeclare(req, dto.resourceType);
-    if (!isUUID(ownerUserId)) {
-      throw new BadRequestException("The token's sub is not a user id");
-    }
-    await this.owners.set(dto.resourceType, dto.resourceId, ownerUserId);
+    await this.owners.set(dto.resourceType, dto.resourceId, dto.ownerUserId);
   }
 
   @Delete("owner")

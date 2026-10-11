@@ -433,7 +433,7 @@ export class SharesService {
   }
 
   /**
-   * Same underlying rows, for the DelegationGuard-protected /internal/shares
+   * Same underlying rows, for the ServiceTokenGuard-protected /internal/shares
    * route — used by services that must resolve a resource's membership with no
    * user in the request at all (notification fan-out triggered by any member,
    * and revoking a resource's shares when it is deleted).
@@ -509,7 +509,7 @@ export class SharesService {
    * record for a room they may have had nothing to do with.
    *
    * The calling service is trusted to have checked that the acting user may
-   * grant at all; DelegationGuard plus ALLOWED_CALLERS is what makes that
+   * grant at all; ServiceTokenGuard plus ALLOWED_CALLERS is what makes that
    * trustworthy.
    */
   async grantForService(dto: InternalGrantDto): Promise<ParsedShare> {

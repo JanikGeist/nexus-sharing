@@ -1,29 +1,5 @@
-import {
-  DelegationTokenService,
-  resolveAuthzOptions,
-} from "@janikgeist/nexus-authz";
+import { fakeServiceTokens } from "@janikgeist/nexus-authz/testing";
 import { UserResolverService } from "../src/user/user-resolver.service";
-
-/** The claims of the delegation token a request was sent with. */
-function claimsOf(init: RequestInit | undefined): Record<string, unknown> {
-  const headers = (init?.headers ?? {}) as Record<string, string>;
-  const auth = headers["authorization"] ?? headers["Authorization"] ?? "";
-  const payload = auth.slice(7).split(".")[1] ?? "";
-  return JSON.parse(Buffer.from(payload, "base64url").toString()) as Record<
-    string,
-    unknown
-  >;
-}
-
-function tokensFor(serviceName: string): DelegationTokenService {
-  return new DelegationTokenService(
-    resolveAuthzOptions({
-      serviceName,
-      secret: "test-secret-at-least-32-bytes-long!!",
-      issuer: "http://auth.test",
-    }),
-  );
-}
 
 describe("UserResolverService", () => {
   afterEach(() => jest.restoreAllMocks());
@@ -35,12 +11,11 @@ describe("UserResolverService", () => {
       }),
     );
 
-    await new UserResolverService(tokensFor("nexus-sharing")).resolveUsername(
-      "alice",
-    );
+    const tokens = fakeServiceTokens();
+    await new UserResolverService(tokens).resolveUsername("alice");
 
     const [url, init] = fetchMock.mock.calls[0]!;
     expect(String(url)).toMatch(/\/internal\/users\/lookup\?username=alice$/);
-    expect(claimsOf(init)["aud"]).toBe("nexus-user");
+    expect(tokens.audienceOf(init?.headers)).toBe("nexus-user");
   });
 });

@@ -1,7 +1,7 @@
 import { Body, Controller, Param, Post, UseGuards } from "@nestjs/common";
 import {
   CurrentIdentity,
-  ForwardedIdentityGuard,
+  DelegatedIdentityGuard,
   type Identity,
 } from "@janikgeist/nexus-authz";
 import { AccessService } from "./access.service";
@@ -14,9 +14,10 @@ export class AccessController {
   /**
    * POST /shares/access-token
    * Authenticated — issues a resource access JWT for a user-to-user share.
+   * nexus-vacations also calls it as the user (exchanged token, TKT-125).
    */
   @Post("shares/access-token")
-  @UseGuards(ForwardedIdentityGuard)
+  @UseGuards(DelegatedIdentityGuard)
   issueShareToken(
     @CurrentIdentity() identity: Identity,
     @Body() dto: AccessTokenRequestDto,
