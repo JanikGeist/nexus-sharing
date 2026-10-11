@@ -16,7 +16,7 @@ export class UserResolverService {
 
   /**
    * Resolves a username to a user ID by calling nexus-user's internal lookup
-   * endpoint, authenticated with a short-lived HMAC delegation JWT.
+   * endpoint, authenticated with this service's own Keycloak token.
    */
   async resolveUsername(username: string): Promise<UserLookupResult> {
     const baseUrl =
