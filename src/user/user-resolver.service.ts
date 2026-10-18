@@ -25,7 +25,7 @@ export class UserResolverService {
     const res = await fetch(
       `${baseUrl}/internal/users/lookup?username=${encodeURIComponent(username)}`,
       {
-        headers: this.tokens.authHeader(),
+        headers: this.tokens.authHeader("nexus-user"),
       },
     );
 
