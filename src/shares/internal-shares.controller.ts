@@ -10,7 +10,7 @@ import {
   Query,
   UseGuards,
 } from "@nestjs/common";
-import { DelegationGuard } from "@janikgeist/nexus-authz";
+import { ServiceTokenGuard } from "@janikgeist/nexus-authz";
 import { SharesService } from "./shares.service";
 import { InternalListSharesQueryDto } from "./dto/internal-list-shares-query.dto";
 import { InternalMembershipQueryDto } from "./dto/internal-membership-query.dto";
@@ -22,12 +22,12 @@ import { InternalRevokeDto } from "./dto/internal-revoke.dto";
 /**
  * Service-to-service only — never routed through Traefik (see nexus-infra's
  * routers.yml; there is no rule for /internal/*, same as nexus-notifications'
- * /internal/notifications). Guarded by DelegationGuard's HMAC-signed,
+ * /internal/notifications). Guarded by ServiceTokenGuard's Keycloak-issued,
  * ALLOWED_CALLERS-checked token instead of ForwardedIdentityGuard, since the
  * caller here is a trusted internal service, not a browser session.
  */
 @Controller("internal/shares")
-@UseGuards(DelegationGuard)
+@UseGuards(ServiceTokenGuard)
 export class InternalSharesController {
   constructor(private readonly shares: SharesService) {}
 

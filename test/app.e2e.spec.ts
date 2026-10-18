@@ -1,10 +1,6 @@
 import type { INestApplication } from "@nestjs/common";
 import { Test } from "@nestjs/testing";
 import { type DeepMockProxy, mockDeep } from "jest-mock-extended";
-import {
-  DelegationTokenService,
-  resolveAuthzOptions,
-} from "@janikgeist/nexus-authz";
 import request = require("supertest");
 import { AppModule } from "../src/app.module";
 import { configureApp } from "../src/app.setup";
@@ -94,18 +90,16 @@ describe("HTTP pipeline (e2e)", () => {
   describe("/internal/resources/owner", () => {
     const FILE = "22222222-2222-4222-8222-222222222222";
     const OWNER = "33333333-3333-4333-8333-333333333333";
-    const bearer = (serviceName: string, userId?: string) =>
-      new DelegationTokenService(resolveAuthzOptions({ serviceName })).sign(
-        "nexus-sharing",
-        { userId },
-      );
+    /** The caller's own Keycloak token (client credentials) for nexus-sharing. */
+    const bearer = (caller: string) =>
+      oidc.serviceToken(caller, "nexus-sharing");
 
     beforeEach(() => prisma.resourceOwner.upsert.mockClear());
 
-    it("401s without a delegation token", async () => {
+    it("401s without a service token", async () => {
       await request(app.getHttpServer())
         .put("/internal/resources/owner")
-        .send({ resourceType: "file", resourceId: FILE })
+        .send({ resourceType: "file", resourceId: FILE, ownerUserId: OWNER })
         .expect(401)
         .expect("Content-Type", /^application\/problem\+json/);
       expect(prisma.resourceOwner.upsert).not.toHaveBeenCalled();
@@ -114,8 +108,8 @@ describe("HTTP pipeline (e2e)", () => {
     it("refuses a caller that is not in ALLOWED_CALLERS", async () => {
       await request(app.getHttpServer())
         .put("/internal/resources/owner")
-        .set("Authorization", `Bearer ${bearer("nexus-todos", OWNER)}`)
-        .send({ resourceType: "file", resourceId: FILE })
+        .set("Authorization", `Bearer ${await bearer("nexus-todos")}`)
+        .send({ resourceType: "file", resourceId: FILE, ownerUserId: OWNER })
         .expect(403);
       expect(prisma.resourceOwner.upsert).not.toHaveBeenCalled();
     });
@@ -129,63 +123,55 @@ describe("HTTP pipeline (e2e)", () => {
       async (caller, resourceType) => {
         await request(app.getHttpServer())
           .put("/internal/resources/owner")
-          .set("Authorization", `Bearer ${bearer(caller, OWNER)}`)
-          .send({ resourceType, resourceId: FILE })
+          .set("Authorization", `Bearer ${await bearer(caller)}`)
+          .send({ resourceType, resourceId: FILE, ownerUserId: OWNER })
           .expect(403);
         await request(app.getHttpServer())
           .delete("/internal/resources/owner")
-          .set("Authorization", `Bearer ${bearer(caller)}`)
+          .set("Authorization", `Bearer ${await bearer(caller)}`)
           .send({ resourceType, resourceId: FILE })
           .expect(403);
         expect(prisma.resourceOwner.upsert).not.toHaveBeenCalled();
       },
     );
 
-    it("400s an unknown type or a non-uuid id", async () => {
+    it("400s an unknown type, a non-uuid id or a missing owner", async () => {
       const res = await request(app.getHttpServer())
         .put("/internal/resources/owner")
-        .set("Authorization", `Bearer ${bearer("nexus-files", OWNER)}`)
+        .set("Authorization", `Bearer ${await bearer("nexus-files")}`)
         .send({ resourceType: "recipe", resourceId: "x" })
         .expect(400);
       expect(res.body.errors.map((e: { field: string }) => e.field)).toEqual(
-        expect.arrayContaining(["resourceType", "resourceId"]),
+        expect.arrayContaining(["resourceType", "resourceId", "ownerUserId"]),
       );
-    });
-
-    it("401s a registration whose token names no owner", async () => {
-      await request(app.getHttpServer())
-        .put("/internal/resources/owner")
-        .set("Authorization", `Bearer ${bearer("nexus-files")}`)
-        .send({ resourceType: "folder", resourceId: FILE })
-        .expect(401);
-      expect(prisma.resourceOwner.upsert).not.toHaveBeenCalled();
-    });
-
-    it("400s an owner in the body: it only comes from the token", async () => {
-      await request(app.getHttpServer())
-        .put("/internal/resources/owner")
-        .set("Authorization", `Bearer ${bearer("nexus-files", OWNER)}`)
-        .send({ resourceType: "folder", resourceId: FILE, ownerUserId: OWNER })
-        .expect(400);
       expect(prisma.resourceOwner.upsert).not.toHaveBeenCalled();
     });
 
     it("401s a token addressed to another service", async () => {
-      const token = new DelegationTokenService(
-        resolveAuthzOptions({ serviceName: "nexus-files" }),
-      ).sign("nexus-user", { userId: OWNER });
+      const token = await oidc.serviceToken("nexus-files", "nexus-user");
       await request(app.getHttpServer())
         .put("/internal/resources/owner")
         .set("Authorization", `Bearer ${token}`)
-        .send({ resourceType: "folder", resourceId: FILE })
+        .send({ resourceType: "folder", resourceId: FILE, ownerUserId: OWNER })
+        .expect(401);
+    });
+
+    it("401s a user's browser token", async () => {
+      await request(app.getHttpServer())
+        .put("/internal/resources/owner")
+        .set(
+          "Authorization",
+          `Bearer ${IDENTITY["x-auth-request-access-token"]}`,
+        )
+        .send({ resourceType: "folder", resourceId: FILE, ownerUserId: OWNER })
         .expect(401);
     });
 
     it("registers and clears the owner for the service that owns the type", async () => {
       await request(app.getHttpServer())
         .put("/internal/resources/owner")
-        .set("Authorization", `Bearer ${bearer("nexus-files", OWNER)}`)
-        .send({ resourceType: "folder", resourceId: FILE })
+        .set("Authorization", `Bearer ${await bearer("nexus-files")}`)
+        .send({ resourceType: "folder", resourceId: FILE, ownerUserId: OWNER })
         .expect(204);
       expect(prisma.resourceOwner.upsert).toHaveBeenCalledWith(
         expect.objectContaining({
@@ -200,12 +186,113 @@ describe("HTTP pipeline (e2e)", () => {
       prisma.resourceOwner.deleteMany.mockResolvedValue({ count: 1 });
       await request(app.getHttpServer())
         .delete("/internal/resources/owner")
-        .set("Authorization", `Bearer ${bearer("nexus-vacations")}`)
+        .set("Authorization", `Bearer ${await bearer("nexus-vacations")}`)
         .send({ resourceType: "trip", resourceId: FILE })
         .expect(204);
       expect(prisma.resourceOwner.deleteMany).toHaveBeenCalledWith({
         where: { resourceType: "trip", resourceId: FILE },
       });
     });
+  });
+
+  describe("user routes called as the user by another service (TKT-125)", () => {
+    const USER = "11111111-1111-4111-8111-111111111111";
+
+    beforeEach(() => {
+      prisma.share.findMany.mockReset();
+      prisma.share.findMany.mockResolvedValue([]);
+    });
+
+    it("serves /shares/granted on a token nexus-vacations exchanged for the user", async () => {
+      const token = await oidc.serviceToken(
+        "nexus-vacations",
+        "nexus-sharing",
+        {
+          userId: USER,
+        },
+      );
+      await request(app.getHttpServer())
+        .get("/shares/granted?resourceType=trip")
+        .set("Authorization", `Bearer ${token}`)
+        .expect(200);
+      expect(prisma.share.findMany).toHaveBeenCalledWith(
+        expect.objectContaining({
+          where: expect.objectContaining({ granteeUserId: USER }),
+        }),
+      );
+    });
+
+    it("401s the caller's own token there: it names no user", async () => {
+      const token = await oidc.serviceToken("nexus-vacations", "nexus-sharing");
+      await request(app.getHttpServer())
+        .get("/shares/granted")
+        .set("Authorization", `Bearer ${token}`)
+        .expect(401);
+    });
+
+    const SHARE = "44444444-4444-4444-8444-444444444444";
+    const TRIP = "55555555-5555-4555-8555-555555555555";
+    type Call = [string, string, object?];
+    /** The routes nexus-vacations calls as the user. */
+    const DELEGATED: Call[] = [
+      ["get", "/shares/granted?resourceType=trip"],
+      ["get", `/shares/members?resourceType=trip&resourceId=${TRIP}`],
+      ["get", `/shares/${SHARE}`],
+      ["delete", `/shares/${SHARE}`],
+      [
+        "post",
+        "/shares/access-token",
+        { resourceType: "trip", resourceId: TRIP },
+      ],
+    ];
+    /** Changing shares and listing one's own stay browser-only. */
+    const BROWSER_ONLY: Call[] = [
+      [
+        "post",
+        "/shares",
+        { resourceType: "trip", resourceId: TRIP, granteeUsername: "x" },
+      ],
+      ["get", "/shares"],
+      ["patch", `/shares/${SHARE}`, { write: true }],
+    ];
+    const send = (
+      [method, path, body]: Call,
+      token: string,
+    ): Promise<request.Response> => {
+      const req = request(app.getHttpServer())
+        [method as "get"](path)
+        .set("Authorization", `Bearer ${token}`);
+      return body ? req.send(body) : req;
+    };
+    const exchanged = () =>
+      oidc.serviceToken("nexus-vacations", "nexus-sharing", { userId: USER });
+
+    it.each(DELEGATED)(
+      "%s %s gets past the guard on an exchanged token",
+      async (...call) => {
+        // The mocked database finds nothing, so the answer is the route's own
+        // (200/404), never the guard's 401/403.
+        const res = await send(call, await exchanged());
+        expect([401, 403]).not.toContain(res.status);
+      },
+    );
+
+    it.each(DELEGATED)(
+      "%s %s refuses the caller's own token, which names no user",
+      async (...call) => {
+        const token = await oidc.serviceToken(
+          "nexus-vacations",
+          "nexus-sharing",
+        );
+        expect((await send(call, token)).status).toBe(401);
+      },
+    );
+
+    it.each(BROWSER_ONLY)(
+      "%s %s refuses an exchanged token",
+      async (...call) => {
+        expect((await send(call, await exchanged())).status).toBe(401);
+      },
+    );
   });
 });

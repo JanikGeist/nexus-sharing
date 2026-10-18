@@ -3,7 +3,7 @@ import {
   InternalServerErrorException,
   NotFoundException,
 } from "@nestjs/common";
-import { DelegationTokenService } from "@janikgeist/nexus-authz";
+import { ServiceTokenClient } from "@janikgeist/nexus-authz";
 
 interface UserLookupResult {
   id: string;
@@ -12,11 +12,11 @@ interface UserLookupResult {
 
 @Injectable()
 export class UserResolverService {
-  constructor(private readonly tokens: DelegationTokenService) {}
+  constructor(private readonly tokens: ServiceTokenClient) {}
 
   /**
    * Resolves a username to a user ID by calling nexus-user's internal lookup
-   * endpoint, authenticated with a short-lived HMAC delegation JWT.
+   * endpoint, authenticated with this service's own Keycloak token.
    */
   async resolveUsername(username: string): Promise<UserLookupResult> {
     const baseUrl =
@@ -25,7 +25,7 @@ export class UserResolverService {
     const res = await fetch(
       `${baseUrl}/internal/users/lookup?username=${encodeURIComponent(username)}`,
       {
-        headers: this.tokens.authHeader("nexus-user"),
+        headers: await this.tokens.authHeader("nexus-user"),
       },
     );
 

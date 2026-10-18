@@ -17,7 +17,7 @@ import { HealthController } from "./health/health.controller";
 @Module({
   imports: [
     PrismaModule,
-    AuthzModule.forRoot({ serviceName: "nexus-sharing" }),
+    AuthzModule.forRoot({ serviceName: "nexus-sharing", callsServices: true }),
     MessagingModule.forRoot({
       serviceName: "sharing",
       outbox: {
