@@ -1,6 +1,7 @@
 {
   "name": "nexus-sharing",
-  "version": "1.0.0",
+  "version": "1.6.0",
+  "license": "Apache-2.0",
   "description": "Nexus Sharing service — user-to-user and public link sharing for resources",
   "scripts": {
     "build": "nest build",

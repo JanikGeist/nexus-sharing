@@ -1,0 +1,139 @@
+# Changelog
+
+All notable changes to this project are documented here. The format is based on
+[Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and the project follows
+[Semantic Versioning](https://semver.org/spec/v2.0.0.html).
+
+## [Unreleased]
+
+## [1.6.0] - 2026-10-18
+
+### Added
+
+- Published under the Apache License 2.0, with NOTICE, SECURITY.md, CONTRIBUTING.md, a README and this changelog
+
+### Changed
+
+- Calls to other services use Keycloak service-account tokens with one audience per target, instead of a shared HMAC secret; a service names the resource owner in the request body
+- The user routes for other services accept a token exchanged for the user (RFC 8693)
+- NestJS 11 on Express 5
+- The container runs as a non-root user with tini, a healthcheck and no capabilities; migrations run once as a one-off container, not on start
+- Joins `nexus-edge` and its own backend network instead of the flat `nexus-net`
+- CI runs the shared workflows from nexus-packages, with a blocking dependency audit
+
+### Security
+
+- Every user request is authenticated by verifying the Keycloak access token Traefik passes on (`X-Auth-Request-Access-Token`) against the realm's keys, instead of trusting the forwarded headers
+
+## [1.5.1] - 2026-10-09
+
+### Fixed
+
+- No share overwrite, ownership only from the registry, 404 for strangers
+
+## [1.5.0] - 2026-10-08
+
+### Fixed
+
+- Require a verified owner of record before granting a share
+
+## [1.4.0] - 2026-10-08
+
+### Added
+
+- RFC 9457 Problem Details for every error
+
+### Changed
+
+- Lint, format and tsconfig from the shared preset
+
+## [1.3.0] - 2026-10-01
+
+### Added
+
+- Publish share grants and revocations through the outbox
+- Revoke shares and links on deleted files and folders
+- Clean up a deleted user's data on user.user.deleted
+
+## [1.2.2] - 2026-09-29
+
+### Changed
+
+- Use @janikgeist/nexus-authz
+
+## [1.2.1] - 2026-08-24
+
+### Added
+
+- Group membership: non-owner granting and service-authorised grants
+
+## [1.2.0] - 2026-08-22
+
+### Added
+
+- Allow 'trip' as a share resourceType
+- Add internal, resource-scoped share listing endpoint
+- Recover the internal share listing endpoint onto main
+
+## [1.1.4] - 2026-06-24
+
+### Added
+
+- Widen share message column to TEXT for rich text
+
+## [1.1.3] - 2026-06-24
+
+### Added
+
+- Optional sharing message on shares and public links
+
+## [1.1.2] - 2026-06-14
+
+### Added
+
+- Expose OpenAPI spec via @nestjs/swagger
+
+## [1.1.1] - 2026-06-12
+
+### Fixed
+
+- Format forwarded-identity.guard.ts
+
+## [1.1.0] - 2026-06-12
+
+### Added
+
+- Read OAuth2 Proxy forward-auth identity headers
+
+### Changed
+
+- Run lint, typecheck and format checks on PRs
+
+## [1.0.1] - 2026-04-26
+
+### Added
+
+- Feature/public link notification prefs
+
+## [1.0.0] - 2026-04-11
+
+### Added
+
+- Initial release
+
+[Unreleased]: https://github.com/JanikGeist/nexus-sharing/compare/v1.6.0...HEAD
+[1.6.0]: https://github.com/JanikGeist/nexus-sharing/compare/v1.5.1...v1.6.0
+[1.5.1]: https://github.com/JanikGeist/nexus-sharing/compare/v1.5.0...v1.5.1
+[1.5.0]: https://github.com/JanikGeist/nexus-sharing/compare/v1.4.0...v1.5.0
+[1.4.0]: https://github.com/JanikGeist/nexus-sharing/compare/v1.3.0...v1.4.0
+[1.3.0]: https://github.com/JanikGeist/nexus-sharing/compare/v1.2.2...v1.3.0
+[1.2.2]: https://github.com/JanikGeist/nexus-sharing/compare/v1.2.1...v1.2.2
+[1.2.1]: https://github.com/JanikGeist/nexus-sharing/compare/v1.2.0...v1.2.1
+[1.2.0]: https://github.com/JanikGeist/nexus-sharing/compare/v1.1.4...v1.2.0
+[1.1.4]: https://github.com/JanikGeist/nexus-sharing/compare/v1.1.3...v1.1.4
+[1.1.3]: https://github.com/JanikGeist/nexus-sharing/compare/v1.1.2...v1.1.3
+[1.1.2]: https://github.com/JanikGeist/nexus-sharing/compare/v1.1.1...v1.1.2
+[1.1.1]: https://github.com/JanikGeist/nexus-sharing/compare/v1.1.0...v1.1.1
+[1.1.0]: https://github.com/JanikGeist/nexus-sharing/compare/v1.0.1...v1.1.0
+[1.0.1]: https://github.com/JanikGeist/nexus-sharing/compare/v1.0.0...v1.0.1
+[1.0.0]: https://github.com/JanikGeist/nexus-sharing/releases/tag/v1.0.0
