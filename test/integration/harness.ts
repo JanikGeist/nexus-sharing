@@ -54,6 +54,9 @@ export async function startApp(): Promise<IntegrationApp> {
   process.env["DATABASE_URL"] = await createTestDatabase();
   const broker = await createTestBroker();
   process.env["AMQP_URL"] = await broker.urlFor("sharing");
+  // Signs the access tokens; set here so a local .env (which Prisma loads)
+  // can't make the suite pass where CI would fail.
+  process.env["SHARING_JWT_SECRET"] = "integration-test-secret";
 
   const oidc = await createTestOidc();
   const headers = new Map<string, Record<string, string>>();
