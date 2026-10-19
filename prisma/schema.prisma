@@ -14,7 +14,7 @@ model Share {
   resourceId    String    @map("resource_id") @db.VarChar(36)
   ownerUserId   String    @map("owner_user_id") @db.VarChar(36)
   granteeUserId   String    @map("grantee_user_id") @db.VarChar(36)
-  granteeUsername String    @map("grantee_username") @db.VarChar(150)
+  granteeUsername String    @default("") @map("grantee_username") @db.VarChar(150)
   permRead        Boolean   @default(true) @map("perm_read")
   permWrite     Boolean   @default(false) @map("perm_write")
   permDelete    Boolean   @default(false) @map("perm_delete")
@@ -34,7 +34,7 @@ model Share {
   updatedAt      DateTime  @updatedAt @map("updated_at")
   revokedAt      DateTime? @map("revoked_at")
 
-  @@unique([resourceType, resourceId, granteeUserId], name: "uq_share_resource_grantee")
+  @@unique([resourceType, resourceId, granteeUserId], name: "uq_share_resource_grantee", map: "uq_share_resource_grantee")
   @@index([granteeUserId, revokedAt], name: "idx_share_grantee_revoked")
   @@index([ownerUserId, revokedAt], name: "idx_share_owner_revoked")
   @@index([resourceId, resourceType, revokedAt], name: "idx_share_resource_revoked")
