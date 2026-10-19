@@ -2,7 +2,7 @@
   "name": "nexus-sharing",
   "version": "1.6.1",
   "license": "Apache-2.0",
-  "description": "Nexus Sharing service \u2014 user-to-user and public link sharing for resources",
+  "description": "Nexus Sharing service — user-to-user and public link sharing for resources",
   "scripts": {
     "build": "nest build",
     "start": "node dist/src/main",
@@ -37,7 +37,7 @@
   },
   "devDependencies": {
     "@janikgeist/nexus-config": "0.1.0",
-    "@janikgeist/nexus-testing": "0.1.0",
+    "@janikgeist/nexus-testing": "0.1.1",
     "@nestjs/cli": "^11.0.24",
     "@nestjs/schematics": "^11.1.0",
     "@nestjs/testing": "^11.2.7",
