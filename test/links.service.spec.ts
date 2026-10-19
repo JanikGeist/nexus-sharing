@@ -316,7 +316,7 @@ describe("LinksService", () => {
     it("deletes every link the user created", async () => {
       prisma.publicLink.deleteMany.mockResolvedValue({ count: 2 });
 
-      await expect(service.removeAllForUser("gone")).resolves.toBe(2);
+      await expect(service.removeAllForUser(prisma, "gone")).resolves.toBe(2);
 
       expect(prisma.publicLink.deleteMany).toHaveBeenCalledWith({
         where: { ownerUserId: "gone" },
@@ -329,7 +329,7 @@ describe("LinksService", () => {
       prisma.publicLink.updateMany.mockResolvedValue({ count: 3 });
 
       await expect(
-        service.revokeAllForResource("file", "file-1"),
+        service.revokeAllForResource(prisma, "file", "file-1"),
       ).resolves.toBe(3);
 
       expect(prisma.publicLink.updateMany).toHaveBeenCalledWith({

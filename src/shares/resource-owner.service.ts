@@ -1,4 +1,5 @@
 import { Injectable } from "@nestjs/common";
+import type { Prisma } from "@prisma/client";
 import { PrismaService } from "../prisma/prisma.service";
 
 /**
@@ -46,8 +47,11 @@ export class ResourceOwnerService {
   }
 
   /** Forgets every resource a deleted user owned; returns how many. */
-  async removeAllForUser(ownerUserId: string): Promise<number> {
-    const { count } = await this.prisma.resourceOwner.deleteMany({
+  async removeAllForUser(
+    tx: Prisma.TransactionClient,
+    ownerUserId: string,
+  ): Promise<number> {
+    const { count } = await tx.resourceOwner.deleteMany({
       where: { ownerUserId },
     });
     return count;

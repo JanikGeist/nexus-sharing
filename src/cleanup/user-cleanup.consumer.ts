@@ -4,6 +4,7 @@ import {
   MessageConsumers,
   PoisonMessageError,
 } from "@janikgeist/nexus-messaging";
+import type { Prisma } from "@prisma/client";
 import { SharesService } from "../shares/shares.service";
 import { LinksService } from "../links/links.service";
 import { ResourceOwnerService } from "../shares/resource-owner.service";
@@ -34,14 +35,14 @@ export class UserCleanupConsumer implements OnModuleInit {
   ) {}
 
   async onModuleInit(): Promise<void> {
-    await this.consumers.register<UserDeleted>({
+    await this.consumers.register<UserDeleted, Prisma.TransactionClient>({
       purpose: "user-cleanup",
       bindings: [{ exchange: EVENTS_EXCHANGE, routingKey: USER_DELETED }],
       validate: toUserDeleted,
-      handle: async ({ data }) => {
-        const shares = await this.shares.removeAllForUser(data.userId);
-        const links = await this.links.removeAllForUser(data.userId);
-        const owned = await this.owners.removeAllForUser(data.userId);
+      handle: async ({ data, tx }) => {
+        const shares = await this.shares.removeAllForUser(tx, data.userId);
+        const links = await this.links.removeAllForUser(tx, data.userId);
+        const owned = await this.owners.removeAllForUser(tx, data.userId);
         this.logger.log(
           `user ${data.userId} deleted: removed ${shares} share(s), ${links} link(s), ${owned} owner record(s)`,
         );

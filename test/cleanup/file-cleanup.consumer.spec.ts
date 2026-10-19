@@ -45,15 +45,19 @@ describe("FileCleanupConsumer", () => {
   it("revokes every share and public link on the deleted resource", async () => {
     const { definition, shares, links } = await setup();
 
+    const tx = { name: "tx" };
     await definition.handle({
       data: { resourceType: "folder", resourceId: "folder-1" },
-    } as ReceivedMessage<DeletedResource>);
+      tx,
+    } as unknown as ReceivedMessage<DeletedResource>);
 
     expect(shares.revokeAllForResource).toHaveBeenCalledWith(
+      tx,
       "folder",
       "folder-1",
     );
     expect(links.revokeAllForResource).toHaveBeenCalledWith(
+      tx,
       "folder",
       "folder-1",
     );
