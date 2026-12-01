@@ -6,6 +6,8 @@ All notable changes to this project are documented here. The format is based on
 
 ## [Unreleased]
 
+## [1.6.1] - 2026-12-01
+
 ### Security
 
 - Updated body-parser, multer and @nestjs/platform-express to fix denial-of-service advisories
@@ -125,7 +127,8 @@ All notable changes to this project are documented here. The format is based on
 
 - Initial release
 
-[Unreleased]: https://github.com/JanikGeist/nexus-sharing/compare/v1.6.0...HEAD
+[Unreleased]: https://github.com/JanikGeist/nexus-sharing/compare/v1.6.1...HEAD
+[1.6.1]: https://github.com/JanikGeist/nexus-sharing/compare/v1.6.0...v1.6.1
 [1.6.0]: https://github.com/JanikGeist/nexus-sharing/compare/v1.5.1...v1.6.0
 [1.5.1]: https://github.com/JanikGeist/nexus-sharing/compare/v1.5.0...v1.5.1
 [1.5.0]: https://github.com/JanikGeist/nexus-sharing/compare/v1.4.0...v1.5.0
