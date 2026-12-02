@@ -50,7 +50,7 @@ describe("ResourceOwnerService", () => {
     it("forgets every resource the user owned", async () => {
       prisma.resourceOwner.deleteMany.mockResolvedValue({ count: 2 });
 
-      await expect(service.removeAllForUser("sub-1")).resolves.toBe(2);
+      await expect(service.removeAllForUser(prisma, "sub-1")).resolves.toBe(2);
       expect(prisma.resourceOwner.deleteMany).toHaveBeenCalledWith({
         where: { ownerUserId: "sub-1" },
       });

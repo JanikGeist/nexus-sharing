@@ -1387,7 +1387,7 @@ describe("SharesService", () => {
       ]);
       prisma.share.deleteMany.mockResolvedValue({ count: 3 });
 
-      await expect(service.removeAllForUser("gone")).resolves.toBe(3);
+      await expect(service.removeAllForUser(prisma, "gone")).resolves.toBe(3);
 
       const involving = {
         OR: [{ ownerUserId: "gone" }, { granteeUserId: "gone" }],
@@ -1399,6 +1399,10 @@ describe("SharesService", () => {
         ["sharing.share.revoked", "s1"],
         ["sharing.share.revoked", "s2"],
       ]);
+      // In the caller's (the message's) transaction.
+      expect(enqueueEvent.mock.calls.every((c) => c[2].tx === prisma)).toBe(
+        true,
+      );
       expect(prisma.share.deleteMany).toHaveBeenCalledWith({
         where: involving,
       });
@@ -1413,7 +1417,7 @@ describe("SharesService", () => {
       ]);
 
       await expect(
-        service.revokeAllForResource("file", "file-uuid-1"),
+        service.revokeAllForResource(prisma, "file", "file-uuid-1"),
       ).resolves.toBe(2);
 
       expect(prisma.share.findMany).toHaveBeenCalledWith({
@@ -1436,9 +1440,9 @@ describe("SharesService", () => {
     it("is a no-op when nothing is active", async () => {
       prisma.share.findMany.mockResolvedValue([]);
 
-      await expect(service.revokeAllForResource("file", "gone")).resolves.toBe(
-        0,
-      );
+      await expect(
+        service.revokeAllForResource(prisma, "file", "gone"),
+      ).resolves.toBe(0);
       expect(prisma.share.updateMany).not.toHaveBeenCalled();
       expect(enqueueEvent).not.toHaveBeenCalled();
     });

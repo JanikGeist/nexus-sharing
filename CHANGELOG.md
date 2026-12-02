@@ -6,12 +6,16 @@ All notable changes to this project are documented here. The format is based on
 
 ## [Unreleased]
 
+## [1.7.0] - 2026-12-02
+
 ### Fixed
 
 - `schema.prisma` matches the database again (the name of the share uniqueness index and the default of `grantee_username`), so a newly generated migration no longer renames that index or drops the default
 
 ### Changed
 
+- Broker messages are handled once: a consumer's database changes and the record that it handled the message commit in one transaction, and at most two are handled at a time
+- The outbox no longer stalls on a message the broker refuses (e.g. a command no service consumes): it is retried with a growing delay and parked after 5 attempts while later messages keep flowing; two instances never publish the same message
 - Releases are built once in CI and deployed by image digest: the VPS no longer builds, the migration runs before the swap, and a failed smoke test rolls back to the previous release (also by hand with the Rollback workflow)
 
 ## [1.6.1] - 2026-12-01
@@ -135,7 +139,8 @@ All notable changes to this project are documented here. The format is based on
 
 - Initial release
 
-[Unreleased]: https://github.com/JanikGeist/nexus-sharing/compare/v1.6.1...HEAD
+[Unreleased]: https://github.com/JanikGeist/nexus-sharing/compare/v1.7.0...HEAD
+[1.7.0]: https://github.com/JanikGeist/nexus-sharing/compare/v1.6.1...v1.7.0
 [1.6.1]: https://github.com/JanikGeist/nexus-sharing/compare/v1.6.0...v1.6.1
 [1.6.0]: https://github.com/JanikGeist/nexus-sharing/compare/v1.5.1...v1.6.0
 [1.5.1]: https://github.com/JanikGeist/nexus-sharing/compare/v1.5.0...v1.5.1

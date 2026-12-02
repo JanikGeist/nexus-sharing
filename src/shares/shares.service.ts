@@ -622,25 +622,22 @@ export class SharesService {
    * Idempotent: a second call finds nothing active. Returns how many ended.
    */
   async revokeAllForResource(
+    tx: Prisma.TransactionClient,
     resourceType: string,
     resourceId: string,
   ): Promise<number> {
-    return this.prisma.$transaction(async (tx) => {
-      const active = await tx.share.findMany({
-        where: { resourceType, resourceId, revokedAt: null },
-      });
-      if (active.length === 0) return 0;
-      await tx.share.updateMany({
-        where: { id: { in: active.map((s) => s.id) } },
-        data: { revokedAt: new Date() },
-      });
-      for (const share of active) {
-        await this.outbox.enqueueEvent(SHARE_REVOKED, shareEvent(share), {
-          tx,
-        });
-      }
-      return active.length;
+    const active = await tx.share.findMany({
+      where: { resourceType, resourceId, revokedAt: null },
     });
+    if (active.length === 0) return 0;
+    await tx.share.updateMany({
+      where: { id: { in: active.map((s) => s.id) } },
+      data: { revokedAt: new Date() },
+    });
+    for (const share of active) {
+      await this.outbox.enqueueEvent(SHARE_REVOKED, shareEvent(share), { tx });
+    }
+    return active.length;
   }
 
   /**
@@ -649,22 +646,21 @@ export class SharesService {
    * would to any revocation; then the rows are deleted, so nothing keyed by the
    * user remains. Idempotent. Returns how many rows were deleted.
    */
-  async removeAllForUser(userId: string): Promise<number> {
+  async removeAllForUser(
+    tx: Prisma.TransactionClient,
+    userId: string,
+  ): Promise<number> {
     const involving = {
       OR: [{ ownerUserId: userId }, { granteeUserId: userId }],
     };
-    return this.prisma.$transaction(async (tx) => {
-      const active = await tx.share.findMany({
-        where: { ...involving, revokedAt: null },
-      });
-      for (const share of active) {
-        await this.outbox.enqueueEvent(SHARE_REVOKED, shareEvent(share), {
-          tx,
-        });
-      }
-      const { count } = await tx.share.deleteMany({ where: involving });
-      return count;
+    const active = await tx.share.findMany({
+      where: { ...involving, revokedAt: null },
     });
+    for (const share of active) {
+      await this.outbox.enqueueEvent(SHARE_REVOKED, shareEvent(share), { tx });
+    }
+    const { count } = await tx.share.deleteMany({ where: involving });
+    return count;
   }
 
   /**

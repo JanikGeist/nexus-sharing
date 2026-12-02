@@ -35,12 +35,14 @@ describe("UserCleanupConsumer", () => {
     expect(definition!.bindings).toEqual([
       { exchange: "nexus.events", routingKey: "user.user.deleted" },
     ]);
+    const tx = { name: "tx" };
     await definition!.handle({
       data: { userId: "sub-1" },
-    } as ReceivedMessage<UserDeleted>);
-    expect(shares.removeAllForUser).toHaveBeenCalledWith("sub-1");
-    expect(links.removeAllForUser).toHaveBeenCalledWith("sub-1");
-    expect(owners.removeAllForUser).toHaveBeenCalledWith("sub-1");
+      tx,
+    } as unknown as ReceivedMessage<UserDeleted>);
+    expect(shares.removeAllForUser).toHaveBeenCalledWith(tx, "sub-1");
+    expect(links.removeAllForUser).toHaveBeenCalledWith(tx, "sub-1");
+    expect(owners.removeAllForUser).toHaveBeenCalledWith(tx, "sub-1");
   });
 
   it("parks an event without a userId", () => {

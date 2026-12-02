@@ -1,6 +1,7 @@
 import { GoneException, Injectable, NotFoundException } from "@nestjs/common";
 import { randomBytes } from "crypto";
 import type { PublicLink } from "@prisma/client";
+import type { Prisma } from "@prisma/client";
 import { PrismaService } from "../prisma/prisma.service";
 import { SharesService } from "../shares/shares.service";
 import type { CreateLinkDto } from "./dto/create-link.dto";
@@ -130,8 +131,11 @@ export class LinksService {
   }
 
   /** Deletes every link a deleted user created. Returns how many. */
-  async removeAllForUser(userId: string): Promise<number> {
-    const { count } = await this.prisma.publicLink.deleteMany({
+  async removeAllForUser(
+    tx: Prisma.TransactionClient,
+    userId: string,
+  ): Promise<number> {
+    const { count } = await tx.publicLink.deleteMany({
       where: { ownerUserId: userId },
     });
     return count;
@@ -139,10 +143,11 @@ export class LinksService {
 
   /** Revokes every active link to a resource that no longer exists. Returns how many. */
   async revokeAllForResource(
+    tx: Prisma.TransactionClient,
     resourceType: string,
     resourceId: string,
   ): Promise<number> {
-    const { count } = await this.prisma.publicLink.updateMany({
+    const { count } = await tx.publicLink.updateMany({
       where: { resourceType, resourceId, revokedAt: null },
       data: { revokedAt: new Date() },
     });

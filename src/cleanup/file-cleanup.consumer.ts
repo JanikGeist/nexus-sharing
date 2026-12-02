@@ -5,6 +5,7 @@ import {
   PoisonMessageError,
   type MessageEnvelope,
 } from "@janikgeist/nexus-messaging";
+import type { Prisma } from "@prisma/client";
 import { SharesService } from "../shares/shares.service";
 import { LinksService } from "../links/links.service";
 
@@ -32,19 +33,21 @@ export class FileCleanupConsumer implements OnModuleInit {
   ) {}
 
   async onModuleInit(): Promise<void> {
-    await this.consumers.register<DeletedResource>({
+    await this.consumers.register<DeletedResource, Prisma.TransactionClient>({
       purpose: "file-cleanup",
       bindings: [
         { exchange: EVENTS_EXCHANGE, routingKey: FILE_DELETED },
         { exchange: EVENTS_EXCHANGE, routingKey: FOLDER_DELETED },
       ],
       validate: toDeletedResource,
-      handle: async ({ data }) => {
+      handle: async ({ data, tx }) => {
         const shares = await this.shares.revokeAllForResource(
+          tx,
           data.resourceType,
           data.resourceId,
         );
         const links = await this.links.revokeAllForResource(
+          tx,
           data.resourceType,
           data.resourceId,
         );
