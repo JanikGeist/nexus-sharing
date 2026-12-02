@@ -6,6 +6,10 @@ All notable changes to this project are documented here. The format is based on
 
 ## [Unreleased]
 
+### Changed
+
+- Shares and public links that were revoked or expired more than 90 days ago are deleted (daily at 04:00)
+
 ## [1.7.0] - 2026-12-02
 
 ### Fixed
