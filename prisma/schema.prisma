@@ -38,6 +38,8 @@ model Share {
   @@index([granteeUserId, revokedAt, createdAt], name: "idx_share_grantee_revoked_created")
   @@index([ownerUserId, revokedAt, createdAt], name: "idx_share_owner_revoked_created")
   @@index([resourceId, resourceType, revokedAt], name: "idx_share_resource_revoked")
+  @@index([revokedAt], name: "idx_share_revoked")
+  @@index([expiresAt], name: "idx_share_expires")
   @@map("shares")
 }
 
@@ -64,6 +66,8 @@ model PublicLink {
 
   @@index([ownerUserId, revokedAt, createdAt], name: "idx_link_owner_revoked_created")
   @@index([resourceId, resourceType, revokedAt], name: "idx_link_resource_revoked")
+  @@index([revokedAt], name: "idx_link_revoked")
+  @@index([expiresAt], name: "idx_link_expires")
   @@map("public_links")
 }
 

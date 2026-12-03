@@ -6,8 +6,17 @@ All notable changes to this project are documented here. The format is based on
 
 ## [Unreleased]
 
+### Added
+
+- `POST /internal/shares/rosters`: member count and first members of up to 200 resources in one call, for lists
+- `DELETE /internal/resources/shares`: the service that owns a resource type ends every share on one of its resources in one call
+
 ### Changed
 
+- The membership check reads at most two rows (the owner of record, then the one share by its unique key) instead of the resource's whole roster
+- Roster and granted-resource queries read only the columns they return
+- The username lookup in nexus-user gives up after 5 seconds instead of hanging a share create
+- Shares and public links that were revoked or expired more than 90 days ago are deleted (daily at 04:00)
 - Share and public link lists are read newest first from an index instead of being sorted
 
 ## [1.7.0] - 2026-12-02

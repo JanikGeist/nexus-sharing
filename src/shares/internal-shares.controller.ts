@@ -18,6 +18,10 @@ import { InternalGrantedQueryDto } from "./dto/internal-granted-query.dto";
 import { InternalGrantDto } from "./dto/internal-grant.dto";
 import { InternalUpdateGrantDto } from "./dto/internal-update-grant.dto";
 import { InternalRevokeDto } from "./dto/internal-revoke.dto";
+import { InternalRostersDto } from "./dto/internal-rosters.dto";
+
+/** Members returned per resource by the batch roster unless asked otherwise. */
+const DEFAULT_FIRST_MEMBERS = 5;
 
 /**
  * Service-to-service only — never routed through Traefik (see nexus-infra's
@@ -48,6 +52,21 @@ export class InternalSharesController {
       query.resourceId,
       query.userId,
     );
+  }
+
+  /**
+   * Member count and first few members of many resources in one call, for a
+   * caller rendering a list (nexus-realtime's room list). A POST because the
+   * resources go in the body; it reads only, and changes nothing.
+   */
+  @Post("rosters")
+  @HttpCode(HttpStatus.OK)
+  async rosters(@Body() dto: InternalRostersDto) {
+    const items = await this.shares.rosters(
+      dto.resources,
+      dto.firstMembers ?? DEFAULT_FIRST_MEMBERS,
+    );
+    return { items, nextCursor: null };
   }
 
   /** What one user holds, rather than who holds one resource. */
