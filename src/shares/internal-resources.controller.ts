@@ -15,6 +15,7 @@ import {
 } from "@janikgeist/nexus-authz";
 import { mayDeclareOwner } from "./resource-types";
 import { ResourceOwnerService } from "./resource-owner.service";
+import { SharesService } from "./shares.service";
 import { SetResourceOwnerDto } from "./dto/set-resource-owner.dto";
 import { ClearResourceOwnerDto } from "./dto/clear-resource-owner.dto";
 
@@ -36,7 +37,10 @@ import { ClearResourceOwnerDto } from "./dto/clear-resource-owner.dto";
 @Controller("internal/resources")
 @UseGuards(ServiceTokenGuard)
 export class InternalResourcesController {
-  constructor(private readonly owners: ResourceOwnerService) {}
+  constructor(
+    private readonly owners: ResourceOwnerService,
+    private readonly shares: SharesService,
+  ) {}
 
   @Put("owner")
   @HttpCode(HttpStatus.NO_CONTENT)
@@ -56,6 +60,22 @@ export class InternalResourcesController {
   ): Promise<void> {
     assertMayDeclare(req, dto.resourceType);
     await this.owners.clear(dto.resourceType, dto.resourceId);
+  }
+
+  /**
+   * Ends every share on a resource its owning service is deleting (a trip), in
+   * one call rather than one per member. Only the service that may declare the
+   * type's owner may do it: the same authority that says the resource exists
+   * says it is gone.
+   */
+  @Delete("shares")
+  @HttpCode(HttpStatus.NO_CONTENT)
+  async revokeShares(
+    @Req() req: DelegatedRequest,
+    @Body() dto: ClearResourceOwnerDto,
+  ): Promise<void> {
+    assertMayDeclare(req, dto.resourceType);
+    await this.shares.revokeAllForService(dto.resourceType, dto.resourceId);
   }
 }
 

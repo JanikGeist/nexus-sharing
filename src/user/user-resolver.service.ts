@@ -5,6 +5,9 @@ import {
 } from "@nestjs/common";
 import { ServiceTokenClient } from "@janikgeist/nexus-authz";
 
+/** A share create must not hang on a stuck nexus-user. */
+const LOOKUP_TIMEOUT_MS = 5000;
+
 interface UserLookupResult {
   id: string;
   username: string;
@@ -22,12 +25,22 @@ export class UserResolverService {
     const baseUrl =
       process.env["NEXUS_USER_INTERNAL_URL"] ?? "http://nexus-user";
 
-    const res = await fetch(
-      `${baseUrl}/internal/users/lookup?username=${encodeURIComponent(username)}`,
-      {
-        headers: await this.tokens.authHeader("nexus-user"),
-      },
-    );
+    let res: Response;
+    try {
+      res = await fetch(
+        `${baseUrl}/internal/users/lookup?username=${encodeURIComponent(username)}`,
+        {
+          headers: await this.tokens.authHeader("nexus-user"),
+          signal: AbortSignal.timeout(LOOKUP_TIMEOUT_MS),
+        },
+      );
+    } catch {
+      // A timeout or a refused connection is nexus-user's fault, not the
+      // caller's: the same answer as a 5xx from it.
+      throw new InternalServerErrorException(
+        "Failed to resolve username from nexus-user",
+      );
+    }
 
     if (res.status === 404) {
       throw new NotFoundException(`User "${username}" not found`);
