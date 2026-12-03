@@ -6,8 +6,19 @@ All notable changes to this project are documented here. The format is based on
 
 ## [Unreleased]
 
+### Added
+
+- `POST /internal/shares/rosters`: member count and first members of up to 200 resources in one call, for lists
+- `POST /shares/access-tokens`: access tokens for up to 200 shared files and folders in one call, for the "Shared with me" list (a resource not shared with the caller is left out)
+- `DELETE /internal/resources/shares`: the service that owns a resource type ends every share on one of its resources in one call
+
 ### Changed
 
+- The membership check reads at most two rows (the owner of record, then the one share by its unique key) instead of the resource's whole roster
+- Roster and granted-resource queries read only the columns they return
+- The username lookup in nexus-user gives up after 5 seconds instead of hanging a share create
+- Shares and public links that were revoked or expired more than 90 days ago are deleted (daily at 04:00)
+- Share and public link lists are read newest first from an index instead of being sorted
 - Container memory limit lowered from 256 to 192 MiB, with the V8 heap capped at 144 MiB (`NODE_OPTIONS`), and the connection pool set explicitly (`connection_limit=3`, `pool_timeout=10` in the `DATABASE_URL` of `.env.example`) so it no longer depends on the host's CPU count
 
 ## [1.7.0] - 2026-12-02

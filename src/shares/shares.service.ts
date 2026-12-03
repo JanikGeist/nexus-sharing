@@ -5,7 +5,7 @@ import {
   Injectable,
   NotFoundException,
 } from "@nestjs/common";
-import type { Prisma, Share } from "@prisma/client";
+import { Prisma, type Share } from "@prisma/client";
 import { OutboxService } from "@janikgeist/nexus-messaging";
 import { PrismaService } from "../prisma/prisma.service";
 import {
@@ -44,7 +44,47 @@ export interface ShareMember {
   permGrant: boolean;
 }
 
-function toShareMember(share: Share): ShareMember {
+/** One resource's member count and first few members (SharesService.rosters). */
+export interface ResourceRoster {
+  resourceType: string;
+  resourceId: string;
+  /** Active shares on the resource; the owner, who holds none, is not counted. */
+  memberCount: number;
+  members: ShareMember[];
+}
+
+interface RosterRow {
+  id: string;
+  resource_type: string;
+  resource_id: string;
+  grantee_user_id: string;
+  grantee_username: string;
+  perm_write: number | boolean;
+  perm_grant: number | boolean;
+  member_count: bigint | number;
+}
+
+/** The columns a ShareMember is built from, and nothing else. */
+const SHARE_MEMBER_SELECT = {
+  id: true,
+  granteeUserId: true,
+  granteeUsername: true,
+  permWrite: true,
+  permGrant: true,
+} as const;
+
+/** Neither revoked nor expired. */
+function isActive(share: {
+  revokedAt: Date | null;
+  expiresAt: Date | null;
+}): boolean {
+  return (
+    share.revokedAt === null &&
+    (share.expiresAt === null || share.expiresAt > new Date())
+  );
+}
+
+function toShareMember(share: ShareMember): ShareMember {
   return {
     id: share.id,
     granteeUserId: share.granteeUserId,
@@ -83,7 +123,20 @@ export interface ShareEventData {
 export const SHARE_GRANTED = "sharing.share.granted";
 export const SHARE_REVOKED = "sharing.share.revoked";
 
-function shareEvent(share: Share): ShareEventData {
+type ShareEventSource = Pick<
+  Share,
+  "id" | "resourceType" | "resourceId" | "ownerUserId" | "granteeUserId"
+>;
+
+const SHARE_EVENT_SELECT = {
+  id: true,
+  resourceType: true,
+  resourceId: true,
+  ownerUserId: true,
+  granteeUserId: true,
+} as const;
+
+function shareEvent(share: ShareEventSource): ShareEventData {
   return {
     shareId: share.id,
     resourceType: share.resourceType,
@@ -386,6 +439,41 @@ export class SharesService {
   }
 
   /**
+   * The active shares a user holds on any of these resources, in one query
+   * (the batch form of findActiveShareForGrantee). At most one share per
+   * resource exists for a grantee: the unique key.
+   */
+  async findActiveSharesForGrantee(
+    granteeUserId: string,
+    resources: { resourceType: string; resourceId: string }[],
+  ): Promise<Share[]> {
+    if (resources.length === 0) return [];
+    const now = new Date();
+    return this.prisma.share.findMany({
+      where: {
+        granteeUserId,
+        revokedAt: null,
+        AND: [
+          { OR: [{ expiresAt: null }, { expiresAt: { gt: now } }] },
+          {
+            OR: resources.map((r) => ({
+              resourceType: r.resourceType,
+              resourceId: r.resourceId,
+            })),
+          },
+        ],
+      },
+    });
+  }
+
+  /** Owners of record for many resources, keyed `<type>:<id>`. */
+  ownersOfRecord(
+    resources: { resourceType: string; resourceId: string }[],
+  ): Promise<Map<string, string>> {
+    return this.owners.ownersOf(resources);
+  }
+
+  /**
    * The people a resource is shared with, as seen by someone who is themselves
    * part of it — no service token involved, the caller's own identity
    * authorises the read.
@@ -477,12 +565,26 @@ export class SharesService {
 
     // Ownership is never inferred from shares: before the registry existed a
     // share's ownerUserId was whatever its creator claimed (TKT-116).
-    const shares = await this.findActiveSharesForResource(
-      resourceType,
-      resourceId,
-    );
-    const share = shares.find((s) => s.granteeUserId === userId);
-    if (!share) {
+    //
+    // The second probe is one row by the (type, id, grantee) unique key, never
+    // the roster: the free-text message and everything else on the row stay
+    // unread, and the cost does not grow with the guest list.
+    const share = await this.prisma.share.findUnique({
+      where: {
+        uq_share_resource_grantee: {
+          resourceType,
+          resourceId,
+          granteeUserId: userId,
+        },
+      },
+      select: {
+        permWrite: true,
+        permGrant: true,
+        revokedAt: true,
+        expiresAt: true,
+      },
+    });
+    if (!share || !isActive(share)) {
       return {
         member: false,
         owner: false,
@@ -497,6 +599,74 @@ export class SharesService {
       permWrite: share.permWrite,
       permGrant: share.permGrant,
     };
+  }
+
+  /**
+   * Member counts and the first few members of many resources at once, for a
+   * caller rendering a list (nexus-realtime's room list facepile).
+   *
+   * One query for all of them instead of a roster call per resource. Same
+   * minimal projection as listByResource, newest share first like it, and an
+   * owner is never in it: they hold no share.
+   */
+  async rosters(
+    resources: { resourceType: string; resourceId: string }[],
+    firstMembers: number,
+  ): Promise<ResourceRoster[]> {
+    const unique = new Map(
+      resources.map((r) => [`${r.resourceType}:${r.resourceId}`, r]),
+    );
+    if (unique.size === 0) return [];
+
+    const pairs = Prisma.join(
+      [...unique.values()].map(
+        (r) => Prisma.sql`(${r.resourceType}, ${r.resourceId})`,
+      ),
+    );
+    const now = new Date();
+    const rows = await this.prisma.$queryRaw<RosterRow[]>`
+      SELECT id, resource_type, resource_id, grantee_user_id, grantee_username,
+             perm_write, perm_grant, member_count
+      FROM (
+        SELECT id, resource_type, resource_id, grantee_user_id, grantee_username,
+               perm_write, perm_grant,
+               ROW_NUMBER() OVER (
+                 PARTITION BY resource_type, resource_id
+                 ORDER BY created_at DESC, id DESC
+               ) AS rn,
+               COUNT(*) OVER (PARTITION BY resource_type, resource_id) AS member_count
+        FROM shares
+        WHERE (resource_type, resource_id) IN (${pairs})
+          AND revoked_at IS NULL
+          AND (expires_at IS NULL OR expires_at > ${now})
+      ) ranked
+      WHERE rn <= ${firstMembers}
+      ORDER BY resource_type, resource_id, rn`;
+
+    const byResource = new Map<string, ResourceRoster>(
+      [...unique.entries()].map(([key, r]) => [
+        key,
+        {
+          resourceType: r.resourceType,
+          resourceId: r.resourceId,
+          memberCount: 0,
+          members: [],
+        },
+      ]),
+    );
+    for (const row of rows) {
+      const roster = byResource.get(`${row.resource_type}:${row.resource_id}`);
+      if (!roster) continue;
+      roster.memberCount = Number(row.member_count);
+      roster.members.push({
+        id: row.id,
+        granteeUserId: row.grantee_user_id,
+        granteeUsername: row.grantee_username,
+        permWrite: Boolean(row.perm_write),
+        permGrant: Boolean(row.perm_grant),
+      });
+    }
+    return [...byResource.values()];
   }
 
   /**
@@ -628,6 +798,7 @@ export class SharesService {
   ): Promise<number> {
     const active = await tx.share.findMany({
       where: { resourceType, resourceId, revokedAt: null },
+      select: SHARE_EVENT_SELECT,
     });
     if (active.length === 0) return 0;
     await tx.share.updateMany({
@@ -638,6 +809,20 @@ export class SharesService {
       await this.outbox.enqueueEvent(SHARE_REVOKED, shareEvent(share), { tx });
     }
     return active.length;
+  }
+
+  /**
+   * Ends every active share on a resource its owning service is deleting, in
+   * one transaction and one call, announced like any other revocation.
+   * Idempotent. Returns how many ended.
+   */
+  revokeAllForService(
+    resourceType: string,
+    resourceId: string,
+  ): Promise<number> {
+    return this.prisma.$transaction((tx) =>
+      this.revokeAllForResource(tx, resourceType, resourceId),
+    );
   }
 
   /**
@@ -683,6 +868,12 @@ export class SharesService {
         OR: [{ expiresAt: null }, { expiresAt: { gt: now } }],
         ...(resourceType ? { resourceType } : {}),
       },
+      select: {
+        resourceType: true,
+        resourceId: true,
+        permWrite: true,
+        permGrant: true,
+      },
       take: 500,
       orderBy: { createdAt: "desc" },
     });
@@ -703,7 +894,7 @@ export class SharesService {
   private async findActiveSharesForResource(
     resourceType: string,
     resourceId: string,
-  ): Promise<Share[]> {
+  ): Promise<ShareMember[]> {
     const now = new Date();
     return this.prisma.share.findMany({
       where: {
@@ -712,6 +903,7 @@ export class SharesService {
         revokedAt: null,
         OR: [{ expiresAt: null }, { expiresAt: { gt: now } }],
       },
+      select: SHARE_MEMBER_SELECT,
       take: 500,
       orderBy: { createdAt: "desc" },
     });

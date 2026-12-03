@@ -104,6 +104,18 @@ const CASES: Case[] = [
     status: 404,
   },
   {
+    // A batch never fails on one resource: Alice's file is just not in the
+    // answer, so Bob learns nothing about it.
+    name: "Bob asks for an access token to Alice's file",
+    operation: "POST /shares/access-tokens",
+    auth: user(BOB),
+    call: (w) => ({
+      path: "/shares/access-tokens",
+      body: { resources: [fileOwner(w)] },
+    }),
+    status: 200,
+  },
+  {
     name: "Bob makes a public link to Alice's file",
     operation: "POST /links",
     auth: user(BOB),
@@ -211,7 +223,9 @@ const CASES: Case[] = [
     [
       ["PUT /internal/resources/owner", "put"],
       ["DELETE /internal/resources/owner", "delete"],
+      ["DELETE /internal/resources/shares", "delete"],
       ["GET /internal/shares", "get"],
+      ["POST /internal/shares/rosters", "post"],
       ["GET /internal/shares/check", "get"],
       ["GET /internal/shares/granted", "get"],
       ["POST /internal/shares", "post"],
@@ -252,6 +266,23 @@ const CASES: Case[] = [
     auth: service("nexus-vacations"),
     call: (w) => ({ path: "/internal/resources/owner", body: roomOwner(w) }),
     status: 403,
+  },
+  {
+    name: "nexus-vacations revokes every share on Alice's room",
+    operation: "DELETE /internal/resources/shares",
+    auth: service("nexus-vacations"),
+    call: (w) => ({ path: "/internal/resources/shares", body: roomOwner(w) }),
+    status: 403,
+  },
+  {
+    name: "a service outside ALLOWED_CALLERS reads the room's roster",
+    operation: "POST /internal/shares/rosters",
+    auth: service("nexus-todos"),
+    call: (w) => ({
+      path: "/internal/shares/rosters",
+      body: { resources: [roomOwner(w)] },
+    }),
+    status: [401, 403],
   },
   {
     name: "a service outside ALLOWED_CALLERS grants Bob the file",
@@ -421,6 +452,20 @@ describe("ownership and authorization (real MySQL)", () => {
       path: "/shares/access-token",
       body: { resourceType: "file", resourceId: w.file },
     }).then((r) => expect(r.status).toBe(201));
+    // The batch form hands Carol the one token she is entitled to and leaves
+    // out what she holds no share on.
+    const batch = await send(user(CAROL), "post", {
+      path: "/shares/access-tokens",
+      body: {
+        resources: [
+          { resourceType: "file", resourceId: w.file },
+          { resourceType: "file", resourceId: randomUUID() },
+        ],
+      },
+    });
+    expect(batch.status).toBe(200);
+    expect(batch.body.items).toHaveLength(1);
+    expect(batch.body.items[0]).toMatchObject({ resourceId: w.file });
     // The owning service sees her membership; Bob has none.
     const check = (userId: string) =>
       send(service("nexus-files"), "get", {

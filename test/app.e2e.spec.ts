@@ -195,6 +195,155 @@ describe("HTTP pipeline (e2e)", () => {
     });
   });
 
+  describe("DELETE /internal/resources/shares", () => {
+    const TRIP = "44444444-4444-4444-8444-444444444444";
+    const bearer = (caller: string) =>
+      oidc.serviceToken(caller, "nexus-sharing");
+
+    beforeEach(() => {
+      prisma.share.updateMany.mockClear();
+      prisma.$transaction.mockImplementation(((fn: (tx: unknown) => unknown) =>
+        fn(prisma)) as never);
+      prisma.share.findMany.mockResolvedValue([]);
+    });
+
+    it("403s a service revoking another service's resource type", async () => {
+      await request(app.getHttpServer())
+        .delete("/internal/resources/shares")
+        .set("Authorization", `Bearer ${await bearer("nexus-realtime")}`)
+        .send({ resourceType: "trip", resourceId: TRIP })
+        .expect(403);
+      expect(prisma.share.updateMany).not.toHaveBeenCalled();
+    });
+
+    it("ends a trip's shares for nexus-vacations", async () => {
+      prisma.share.findMany.mockResolvedValue([
+        {
+          id: "s1",
+          resourceType: "trip",
+          resourceId: TRIP,
+          ownerUserId: "o",
+          granteeUserId: "g",
+        },
+      ] as never);
+      await request(app.getHttpServer())
+        .delete("/internal/resources/shares")
+        .set("Authorization", `Bearer ${await bearer("nexus-vacations")}`)
+        .send({ resourceType: "trip", resourceId: TRIP })
+        .expect(204);
+      expect(prisma.share.updateMany).toHaveBeenCalledWith({
+        where: { id: { in: ["s1"] } },
+        data: { revokedAt: expect.any(Date) },
+      });
+    });
+  });
+
+  describe("POST /internal/shares/rosters", () => {
+    const ROOM = "55555555-5555-4555-8555-555555555555";
+    const bearer = () => oidc.serviceToken("nexus-realtime", "nexus-sharing");
+
+    it("answers a batch as { items, nextCursor }", async () => {
+      prisma.$queryRaw.mockResolvedValue([] as never);
+      const res = await request(app.getHttpServer())
+        .post("/internal/shares/rosters")
+        .set("Authorization", `Bearer ${await bearer()}`)
+        .send({ resources: [{ resourceType: "room", resourceId: ROOM }] })
+        .expect(200);
+      expect(res.body).toEqual({
+        items: [
+          {
+            resourceType: "room",
+            resourceId: ROOM,
+            memberCount: 0,
+            members: [],
+          },
+        ],
+        nextCursor: null,
+      });
+    });
+
+    it("400s more than 200 resources or a malformed one", async () => {
+      const many = Array.from({ length: 201 }, () => ({
+        resourceType: "room",
+        resourceId: ROOM,
+      }));
+      await request(app.getHttpServer())
+        .post("/internal/shares/rosters")
+        .set("Authorization", `Bearer ${await bearer()}`)
+        .send({ resources: many })
+        .expect(400);
+      await request(app.getHttpServer())
+        .post("/internal/shares/rosters")
+        .set("Authorization", `Bearer ${await bearer()}`)
+        .send({ resources: [{ resourceType: "recipe", resourceId: "x" }] })
+        .expect(400);
+    });
+
+    it("400s firstMembers 0, which would report every count as 0", async () => {
+      await request(app.getHttpServer())
+        .post("/internal/shares/rosters")
+        .set("Authorization", `Bearer ${await bearer()}`)
+        .send({
+          resources: [{ resourceType: "room", resourceId: ROOM }],
+          firstMembers: 0,
+        })
+        .expect(400);
+    });
+
+    it("401s a browser session", async () => {
+      await request(app.getHttpServer())
+        .post("/internal/shares/rosters")
+        .set(IDENTITY)
+        .send({ resources: [] })
+        .expect(401);
+    });
+  });
+
+  describe("POST /shares/access-tokens", () => {
+    const FILE = "66666666-6666-4666-8666-666666666666";
+
+    beforeEach(() => {
+      prisma.share.findMany.mockResolvedValue([]);
+    });
+
+    it("answers a batch as { items, nextCursor }, leaving out what is not shared", async () => {
+      const res = await request(app.getHttpServer())
+        .post("/shares/access-tokens")
+        .set(IDENTITY)
+        .send({ resources: [{ resourceType: "file", resourceId: FILE }] })
+        .expect(200);
+      expect(res.body).toEqual({ items: [], nextCursor: null });
+    });
+
+    it("400s more than 200 resources or a malformed one", async () => {
+      const many = Array.from({ length: 201 }, () => ({
+        resourceType: "file",
+        resourceId: FILE,
+      }));
+      await request(app.getHttpServer())
+        .post("/shares/access-tokens")
+        .set(IDENTITY)
+        .send({ resources: many })
+        .expect(400);
+      await request(app.getHttpServer())
+        .post("/shares/access-tokens")
+        .set(IDENTITY)
+        .send({ resources: [{ resourceType: "file", resourceId: "x" }] })
+        .expect(400);
+    });
+
+    it("401s a service token: the batch is for the browser session", async () => {
+      await request(app.getHttpServer())
+        .post("/shares/access-tokens")
+        .set(
+          "Authorization",
+          `Bearer ${await oidc.serviceToken("nexus-vacations", "nexus-sharing")}`,
+        )
+        .send({ resources: [] })
+        .expect(401);
+    });
+  });
+
   describe("user routes called as the user by another service (TKT-125)", () => {
     const USER = "11111111-1111-4111-8111-111111111111";
 
