@@ -6,6 +6,8 @@ All notable changes to this project are documented here. The format is based on
 
 ## [Unreleased]
 
+## [1.8.0] - 2026-12-03
+
 ### Added
 
 - `POST /internal/shares/rosters`: member count and first members of up to 200 resources in one call, for lists
@@ -154,7 +156,8 @@ All notable changes to this project are documented here. The format is based on
 
 - Initial release
 
-[Unreleased]: https://github.com/JanikGeist/nexus-sharing/compare/v1.7.0...HEAD
+[Unreleased]: https://github.com/JanikGeist/nexus-sharing/compare/v1.8.0...HEAD
+[1.8.0]: https://github.com/JanikGeist/nexus-sharing/compare/v1.7.0...v1.8.0
 [1.7.0]: https://github.com/JanikGeist/nexus-sharing/compare/v1.6.1...v1.7.0
 [1.6.1]: https://github.com/JanikGeist/nexus-sharing/compare/v1.6.0...v1.6.1
 [1.6.0]: https://github.com/JanikGeist/nexus-sharing/compare/v1.5.1...v1.6.0
