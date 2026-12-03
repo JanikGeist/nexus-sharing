@@ -771,13 +771,13 @@ describe("SharesService", () => {
 
       it("leaves a grantee a grantee", async () => {
         owners.ownerOf.mockResolvedValue("owner-1");
-        prisma.share.findMany.mockResolvedValue([
+        prisma.share.findUnique.mockResolvedValue(
           makeShare({
             granteeUserId: "grantee-1",
             permWrite: true,
             permGrant: false,
           }),
-        ]);
+        );
 
         await expect(
           service.checkMembership("file", "file-uuid-1", "grantee-1"),
@@ -1426,6 +1426,13 @@ describe("SharesService", () => {
           resourceId: "file-uuid-1",
           revokedAt: null,
         },
+        select: {
+          id: true,
+          resourceType: true,
+          resourceId: true,
+          ownerUserId: true,
+          granteeUserId: true,
+        },
       });
       expect(prisma.share.updateMany).toHaveBeenCalledWith({
         where: { id: { in: ["s1", "s2"] } },
@@ -1535,14 +1542,14 @@ describe("SharesService", () => {
     });
 
     it("reports a grantee with their own flags", async () => {
-      prisma.share.findMany.mockResolvedValue([
+      prisma.share.findUnique.mockResolvedValue(
         makeShare({
           resourceType: "room",
           granteeUserId: "member-1",
           permWrite: true,
           permGrant: true,
         }),
-      ]);
+      );
 
       await expect(
         service.checkMembership("room", "room-uuid-1", "member-1"),
@@ -1552,6 +1559,156 @@ describe("SharesService", () => {
         permWrite: true,
         permGrant: true,
       });
+    });
+
+    it("reads one row by the unique key, never the roster", async () => {
+      await service.checkMembership("room", "room-uuid-1", "member-1");
+
+      expect(prisma.share.findMany).not.toHaveBeenCalled();
+      expect(prisma.share.findUnique).toHaveBeenCalledWith({
+        where: {
+          uq_share_resource_grantee: {
+            resourceType: "room",
+            resourceId: "room-uuid-1",
+            granteeUserId: "member-1",
+          },
+        },
+        select: {
+          permWrite: true,
+          permGrant: true,
+          revokedAt: true,
+          expiresAt: true,
+        },
+      });
+    });
+
+    it("skips the share probe for the registered owner", async () => {
+      await service.checkMembership("room", "room-uuid-1", "owner-1");
+
+      expect(prisma.share.findUnique).not.toHaveBeenCalled();
+    });
+
+    it.each([
+      ["revoked", { revokedAt: new Date("2026-01-02") }],
+      ["expired", { expiresAt: new Date("2000-01-01") }],
+    ])("reports a %s share as no membership", async (_, overrides) => {
+      prisma.share.findUnique.mockResolvedValue(
+        makeShare({
+          resourceType: "room",
+          granteeUserId: "member-1",
+          permWrite: true,
+          ...overrides,
+        }),
+      );
+
+      await expect(
+        service.checkMembership("room", "room-uuid-1", "member-1"),
+      ).resolves.toEqual({
+        member: false,
+        owner: false,
+        permWrite: false,
+        permGrant: false,
+      });
+    });
+  });
+
+  // --- rosters (batch member counts for a list) ---
+
+  describe("rosters", () => {
+    const ROOM_A = "11111111-1111-4111-8111-111111111111";
+    const ROOM_B = "22222222-2222-4222-8222-222222222222";
+
+    it("answers every resource from one query, empty ones included", async () => {
+      prisma.$queryRaw.mockResolvedValue([
+        {
+          id: "s1",
+          resource_type: "room",
+          resource_id: ROOM_A,
+          grantee_user_id: "g1",
+          grantee_username: "gina",
+          perm_write: 1,
+          perm_grant: 0,
+          member_count: 7n,
+        },
+        {
+          id: "s2",
+          resource_type: "room",
+          resource_id: ROOM_A,
+          grantee_user_id: "g2",
+          grantee_username: "gus",
+          perm_write: 0,
+          perm_grant: 1,
+          member_count: 7n,
+        },
+      ] as never);
+
+      const result = await service.rosters(
+        [
+          { resourceType: "room", resourceId: ROOM_A },
+          { resourceType: "room", resourceId: ROOM_B },
+          { resourceType: "room", resourceId: ROOM_A },
+        ],
+        5,
+      );
+
+      expect(prisma.$queryRaw).toHaveBeenCalledTimes(1);
+      expect(result).toEqual([
+        {
+          resourceType: "room",
+          resourceId: ROOM_A,
+          memberCount: 7,
+          members: [
+            {
+              id: "s1",
+              granteeUserId: "g1",
+              granteeUsername: "gina",
+              permWrite: true,
+              permGrant: false,
+            },
+            {
+              id: "s2",
+              granteeUserId: "g2",
+              granteeUsername: "gus",
+              permWrite: false,
+              permGrant: true,
+            },
+          ],
+        },
+        {
+          resourceType: "room",
+          resourceId: ROOM_B,
+          memberCount: 0,
+          members: [],
+        },
+      ]);
+    });
+
+    it("asks nothing for no resources", async () => {
+      await expect(service.rosters([], 5)).resolves.toEqual([]);
+      expect(prisma.$queryRaw).not.toHaveBeenCalled();
+    });
+  });
+
+  describe("revokeAllForService", () => {
+    it("ends the resource's shares in one transaction", async () => {
+      prisma.share.findMany.mockResolvedValue([
+        makeShare({ id: "s1", resourceType: "trip", granteeUserId: "g1" }),
+      ]);
+
+      await expect(
+        service.revokeAllForService("trip", "trip-uuid-1"),
+      ).resolves.toBe(1);
+
+      expect(prisma.$transaction).toHaveBeenCalledTimes(1);
+      expect(prisma.share.updateMany).toHaveBeenCalledWith({
+        where: { id: { in: ["s1"] } },
+        data: { revokedAt: expect.any(Date) },
+      });
+      expect(enqueueEvent).toHaveBeenCalledWith(
+        "sharing.share.revoked",
+        expect.objectContaining({ userId: "g1", resourceType: "trip" }),
+        { tx: prisma },
+      );
     });
 
     it("reports a non-member", async () => {

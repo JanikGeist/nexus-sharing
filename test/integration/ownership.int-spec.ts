@@ -211,7 +211,9 @@ const CASES: Case[] = [
     [
       ["PUT /internal/resources/owner", "put"],
       ["DELETE /internal/resources/owner", "delete"],
+      ["DELETE /internal/resources/shares", "delete"],
       ["GET /internal/shares", "get"],
+      ["POST /internal/shares/rosters", "post"],
       ["GET /internal/shares/check", "get"],
       ["GET /internal/shares/granted", "get"],
       ["POST /internal/shares", "post"],
@@ -252,6 +254,23 @@ const CASES: Case[] = [
     auth: service("nexus-vacations"),
     call: (w) => ({ path: "/internal/resources/owner", body: roomOwner(w) }),
     status: 403,
+  },
+  {
+    name: "nexus-vacations revokes every share on Alice's room",
+    operation: "DELETE /internal/resources/shares",
+    auth: service("nexus-vacations"),
+    call: (w) => ({ path: "/internal/resources/shares", body: roomOwner(w) }),
+    status: 403,
+  },
+  {
+    name: "a service outside ALLOWED_CALLERS reads the room's roster",
+    operation: "POST /internal/shares/rosters",
+    auth: service("nexus-todos"),
+    call: (w) => ({
+      path: "/internal/shares/rosters",
+      body: { resources: [roomOwner(w)] },
+    }),
+    status: [401, 403],
   },
   {
     name: "a service outside ALLOWED_CALLERS grants Bob the file",
