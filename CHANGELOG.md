@@ -17,6 +17,7 @@ All notable changes to this project are documented here. The format is based on
 - Roster and granted-resource queries read only the columns they return
 - The username lookup in nexus-user gives up after 5 seconds instead of hanging a share create
 - Shares and public links that were revoked or expired more than 90 days ago are deleted (daily at 04:00)
+- Share and public link lists are read newest first from an index instead of being sorted
 
 ## [1.7.0] - 2026-12-02
 
