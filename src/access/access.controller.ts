@@ -1,11 +1,21 @@
-import { Body, Controller, Param, Post, UseGuards } from "@nestjs/common";
+import {
+  Body,
+  Controller,
+  HttpCode,
+  HttpStatus,
+  Param,
+  Post,
+  UseGuards,
+} from "@nestjs/common";
 import {
   CurrentIdentity,
   DelegatedIdentityGuard,
+  ForwardedIdentityGuard,
   type Identity,
 } from "@janikgeist/nexus-authz";
 import { AccessService } from "./access.service";
 import { AccessTokenRequestDto } from "./dto/access-token-request.dto";
+import { AccessTokensRequestDto } from "./dto/access-tokens-request.dto";
 
 @Controller()
 export class AccessController {
@@ -27,6 +37,27 @@ export class AccessController {
       dto.resourceType,
       dto.resourceId,
     );
+  }
+
+  /**
+   * POST /shares/access-tokens
+   * Browser session only. The batch form of the route above, for the "Shared
+   * with me" list: tokens for up to 200 resources in one call. A resource not
+   * shared with the caller is left out of the answer rather than failing it.
+   * A read: it creates nothing, so it answers 200.
+   */
+  @Post("shares/access-tokens")
+  @HttpCode(HttpStatus.OK)
+  @UseGuards(ForwardedIdentityGuard)
+  async issueShareTokens(
+    @CurrentIdentity() identity: Identity,
+    @Body() dto: AccessTokensRequestDto,
+  ) {
+    const items = await this.access.issueShareAccessTokens(
+      identity.userId,
+      dto.resources,
+    );
+    return { items, nextCursor: null };
   }
 
   /**

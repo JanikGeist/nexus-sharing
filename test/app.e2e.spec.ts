@@ -299,6 +299,51 @@ describe("HTTP pipeline (e2e)", () => {
     });
   });
 
+  describe("POST /shares/access-tokens", () => {
+    const FILE = "66666666-6666-4666-8666-666666666666";
+
+    beforeEach(() => {
+      prisma.share.findMany.mockResolvedValue([]);
+    });
+
+    it("answers a batch as { items, nextCursor }, leaving out what is not shared", async () => {
+      const res = await request(app.getHttpServer())
+        .post("/shares/access-tokens")
+        .set(IDENTITY)
+        .send({ resources: [{ resourceType: "file", resourceId: FILE }] })
+        .expect(200);
+      expect(res.body).toEqual({ items: [], nextCursor: null });
+    });
+
+    it("400s more than 200 resources or a malformed one", async () => {
+      const many = Array.from({ length: 201 }, () => ({
+        resourceType: "file",
+        resourceId: FILE,
+      }));
+      await request(app.getHttpServer())
+        .post("/shares/access-tokens")
+        .set(IDENTITY)
+        .send({ resources: many })
+        .expect(400);
+      await request(app.getHttpServer())
+        .post("/shares/access-tokens")
+        .set(IDENTITY)
+        .send({ resources: [{ resourceType: "file", resourceId: "x" }] })
+        .expect(400);
+    });
+
+    it("401s a service token: the batch is for the browser session", async () => {
+      await request(app.getHttpServer())
+        .post("/shares/access-tokens")
+        .set(
+          "Authorization",
+          `Bearer ${await oidc.serviceToken("nexus-vacations", "nexus-sharing")}`,
+        )
+        .send({ resources: [] })
+        .expect(401);
+    });
+  });
+
   describe("user routes called as the user by another service (TKT-125)", () => {
     const USER = "11111111-1111-4111-8111-111111111111";
 

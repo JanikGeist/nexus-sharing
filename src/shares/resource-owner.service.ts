@@ -67,4 +67,23 @@ export class ResourceOwnerService {
     });
     return row?.ownerUserId ?? null;
   }
+
+  /** Owners of many resources in one query, keyed `<type>:<id>`. */
+  async ownersOf(
+    resources: { resourceType: string; resourceId: string }[],
+  ): Promise<Map<string, string>> {
+    if (resources.length === 0) return new Map();
+    const rows = await this.prisma.resourceOwner.findMany({
+      where: {
+        OR: resources.map((r) => ({
+          resourceType: r.resourceType,
+          resourceId: r.resourceId,
+        })),
+      },
+      select: { resourceType: true, resourceId: true, ownerUserId: true },
+    });
+    return new Map(
+      rows.map((r) => [`${r.resourceType}:${r.resourceId}`, r.ownerUserId]),
+    );
+  }
 }

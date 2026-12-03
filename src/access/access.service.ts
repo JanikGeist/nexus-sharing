@@ -56,6 +56,53 @@ export class AccessService {
     );
     if (!ownerUserId) throw new NotFoundException("Resource not found");
 
+    return this.shareAccessToken(requestingUserId, share, ownerUserId);
+  }
+
+  /**
+   * The batch form of issueShareAccessToken, for a list of what is shared with
+   * the caller: one share query and one owner query for all of them. A resource
+   * the caller holds no active share on is left out of the answer, the same
+   * "not shared with you is not there" as the single route's 404, so the call
+   * says nothing about resources it does not return.
+   */
+  async issueShareAccessTokens(
+    requestingUserId: string,
+    resources: { resourceType: string; resourceId: string }[],
+  ): Promise<AccessTokenResponse[]> {
+    const unique = [
+      ...new Map(
+        resources.map((r) => [`${r.resourceType}:${r.resourceId}`, r]),
+      ).values(),
+    ];
+    const shares = await this.shares.findActiveSharesForGrantee(
+      requestingUserId,
+      unique,
+    );
+    const owners = await this.shares.ownersOfRecord(
+      shares.map((s) => ({
+        resourceType: s.resourceType,
+        resourceId: s.resourceId,
+      })),
+    );
+
+    const tokens: AccessTokenResponse[] = [];
+    for (const share of shares) {
+      const ownerUserId = owners.get(
+        `${share.resourceType}:${share.resourceId}`,
+      );
+      if (!ownerUserId) continue;
+      tokens.push(this.shareAccessToken(requestingUserId, share, ownerUserId));
+    }
+    return tokens;
+  }
+
+  private shareAccessToken(
+    requestingUserId: string,
+    share: Share,
+    ownerUserId: string,
+  ): AccessTokenResponse {
+    const { resourceType, resourceId } = share;
     const permissions = this.permissionsFromShare(share);
     const notifyChannels = this.parseChannels(share.notifyChannels);
     const notifyRateLimits = this.parseRateLimits(share.notifyRateLimits);

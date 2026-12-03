@@ -439,6 +439,41 @@ export class SharesService {
   }
 
   /**
+   * The active shares a user holds on any of these resources, in one query
+   * (the batch form of findActiveShareForGrantee). At most one share per
+   * resource exists for a grantee: the unique key.
+   */
+  async findActiveSharesForGrantee(
+    granteeUserId: string,
+    resources: { resourceType: string; resourceId: string }[],
+  ): Promise<Share[]> {
+    if (resources.length === 0) return [];
+    const now = new Date();
+    return this.prisma.share.findMany({
+      where: {
+        granteeUserId,
+        revokedAt: null,
+        AND: [
+          { OR: [{ expiresAt: null }, { expiresAt: { gt: now } }] },
+          {
+            OR: resources.map((r) => ({
+              resourceType: r.resourceType,
+              resourceId: r.resourceId,
+            })),
+          },
+        ],
+      },
+    });
+  }
+
+  /** Owners of record for many resources, keyed `<type>:<id>`. */
+  ownersOfRecord(
+    resources: { resourceType: string; resourceId: string }[],
+  ): Promise<Map<string, string>> {
+    return this.owners.ownersOf(resources);
+  }
+
+  /**
    * The people a resource is shared with, as seen by someone who is themselves
    * part of it — no service token involved, the caller's own identity
    * authorises the read.
