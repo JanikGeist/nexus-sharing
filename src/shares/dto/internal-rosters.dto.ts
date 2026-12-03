@@ -41,7 +41,7 @@ export class InternalRostersDto {
   /** How many members to return per resource; the count covers the rest. */
   @IsOptional()
   @IsInt()
-  @Min(0)
+  @Min(1)
   @Max(50)
   firstMembers?: number;
 }

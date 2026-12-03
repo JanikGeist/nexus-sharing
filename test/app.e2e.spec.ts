@@ -279,6 +279,17 @@ describe("HTTP pipeline (e2e)", () => {
         .expect(400);
     });
 
+    it("400s firstMembers 0, which would report every count as 0", async () => {
+      await request(app.getHttpServer())
+        .post("/internal/shares/rosters")
+        .set("Authorization", `Bearer ${await bearer()}`)
+        .send({
+          resources: [{ resourceType: "room", resourceId: ROOM }],
+          firstMembers: 0,
+        })
+        .expect(400);
+    });
+
     it("401s a browser session", async () => {
       await request(app.getHttpServer())
         .post("/internal/shares/rosters")
