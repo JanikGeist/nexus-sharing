@@ -19,14 +19,16 @@ describe("RetentionService", () => {
   it("deletes revoked and expired rows past 90 days by id, re-checking the condition", async () => {
     prisma.share.findMany.mockResolvedValueOnce([{ id: "s1" }] as never);
     prisma.share.deleteMany.mockResolvedValue({ count: 1 });
-    const before = Date.now();
 
     await expect(service.purge()).resolves.toEqual({ shares: 1, links: 0 });
+    // After the call: the cutoff is computed during it, so a clock read before
+    // could be a millisecond behind it.
+    const after = Date.now();
 
     const where = prisma.share.findMany.mock.calls[0]![0]!.where as {
       revokedAt: { lt: Date };
     };
-    const age = before - where.revokedAt.lt.getTime();
+    const age = after - where.revokedAt.lt.getTime();
     expect(age).toBeGreaterThanOrEqual(RETENTION_DAYS * 24 * 3600 * 1000);
     expect(age).toBeLessThan(RETENTION_DAYS * 24 * 3600 * 1000 + 5000);
     expect(prisma.share.deleteMany).toHaveBeenCalledWith({
