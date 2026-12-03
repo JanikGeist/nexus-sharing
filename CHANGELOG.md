@@ -6,6 +6,10 @@ All notable changes to this project are documented here. The format is based on
 
 ## [Unreleased]
 
+### Changed
+
+- Share and public link lists are read newest first from an index instead of being sorted
+
 ## [1.7.0] - 2026-12-02
 
 ### Fixed

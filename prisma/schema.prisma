@@ -35,8 +35,8 @@ model Share {
   revokedAt        DateTime? @map("revoked_at")
 
   @@unique([resourceType, resourceId, granteeUserId], name: "uq_share_resource_grantee", map: "uq_share_resource_grantee")
-  @@index([granteeUserId, revokedAt], name: "idx_share_grantee_revoked")
-  @@index([ownerUserId, revokedAt], name: "idx_share_owner_revoked")
+  @@index([granteeUserId, revokedAt, createdAt], name: "idx_share_grantee_revoked_created")
+  @@index([ownerUserId, revokedAt, createdAt], name: "idx_share_owner_revoked_created")
   @@index([resourceId, resourceType, revokedAt], name: "idx_share_resource_revoked")
   @@map("shares")
 }
@@ -62,7 +62,7 @@ model PublicLink {
   updatedAt        DateTime  @updatedAt @map("updated_at")
   revokedAt        DateTime? @map("revoked_at")
 
-  @@index([ownerUserId, revokedAt], name: "idx_link_owner_revoked")
+  @@index([ownerUserId, revokedAt, createdAt], name: "idx_link_owner_revoked_created")
   @@index([resourceId, resourceType, revokedAt], name: "idx_link_resource_revoked")
   @@map("public_links")
 }
