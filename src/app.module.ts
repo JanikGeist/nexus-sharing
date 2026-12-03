@@ -1,4 +1,5 @@
 import { Module } from "@nestjs/common";
+import { ScheduleModule } from "@nestjs/schedule";
 import { PrismaModule } from "./prisma/prisma.module";
 import { PrismaService } from "./prisma/prisma.service";
 import { AuthzModule } from "@janikgeist/nexus-authz";
@@ -16,6 +17,7 @@ import { HealthController } from "./health/health.controller";
 
 @Module({
   imports: [
+    ScheduleModule.forRoot(),
     PrismaModule,
     AuthzModule.forRoot({ serviceName: "nexus-sharing", callsServices: true }),
     MessagingModule.forRoot({

@@ -16,6 +16,7 @@ All notable changes to this project are documented here. The format is based on
 - The membership check reads at most two rows (the owner of record, then the one share by its unique key) instead of the resource's whole roster
 - Roster and granted-resource queries read only the columns they return
 - The username lookup in nexus-user gives up after 5 seconds instead of hanging a share create
+- Shares and public links that were revoked or expired more than 90 days ago are deleted (daily at 04:00)
 
 ## [1.7.0] - 2026-12-02
 
