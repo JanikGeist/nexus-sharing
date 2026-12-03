@@ -69,6 +69,8 @@ describe("AccessService", () => {
 
     sharesService = {
       findActiveShareForGrantee: jest.fn(),
+      findActiveSharesForGrantee: jest.fn(),
+      ownersOfRecord: jest.fn(),
       // owner-1 registered the resource, as on makeShare() and makeLink().
       ownerOfRecord: jest.fn().mockResolvedValue("owner-1"),
     } as unknown as jest.Mocked<SharesService>;
@@ -82,6 +84,54 @@ describe("AccessService", () => {
 
   afterEach(() => {
     delete process.env["SHARING_JWT_SECRET"];
+  });
+
+  // --- issueShareAccessTokens ---
+
+  describe("issueShareAccessTokens", () => {
+    it("issues one token per held share and leaves out the rest", async () => {
+      sharesService.findActiveSharesForGrantee.mockResolvedValue([
+        makeShare({ resourceId: "a", permWrite: true }),
+        makeShare({ resourceId: "b", resourceType: "folder" }),
+        makeShare({ resourceId: "no-owner" }),
+      ]);
+      sharesService.ownersOfRecord.mockResolvedValue(
+        new Map([
+          ["file:a", "owner-1"],
+          ["folder:b", "owner-1"],
+        ]),
+      );
+
+      const result = await service.issueShareAccessTokens("grantee-1", [
+        { resourceType: "file", resourceId: "a" },
+        { resourceType: "folder", resourceId: "b" },
+        { resourceType: "file", resourceId: "not-shared" },
+      ]);
+
+      expect(result.map((r) => r.resourceId)).toEqual(["a", "b"]);
+      expect(result[0]!.permissions.write).toBe(true);
+      const decoded = jwt.verify(result[1]!.accessToken, SHARING_SECRET, {
+        issuer: "nexus-sharing",
+      }) as jwt.JwtPayload;
+      expect(decoded["sub"]).toBe("b");
+      expect(decoded["resourceType"]).toBe("folder");
+      expect(decoded["ownerUserId"]).toBe("owner-1");
+      expect(decoded["actorId"]).toBe("grantee-1");
+    });
+
+    it("asks once, with duplicates folded", async () => {
+      sharesService.findActiveSharesForGrantee.mockResolvedValue([]);
+      sharesService.ownersOfRecord.mockResolvedValue(new Map());
+      const ref = { resourceType: "file", resourceId: "a" };
+
+      expect(
+        await service.issueShareAccessTokens("grantee-1", [ref, ref]),
+      ).toEqual([]);
+      expect(sharesService.findActiveSharesForGrantee).toHaveBeenCalledWith(
+        "grantee-1",
+        [ref],
+      );
+    });
   });
 
   // --- issueShareAccessToken ---

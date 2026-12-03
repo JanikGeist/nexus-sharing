@@ -104,6 +104,18 @@ const CASES: Case[] = [
     status: 404,
   },
   {
+    // A batch never fails on one resource: Alice's file is just not in the
+    // answer, so Bob learns nothing about it.
+    name: "Bob asks for an access token to Alice's file",
+    operation: "POST /shares/access-tokens",
+    auth: user(BOB),
+    call: (w) => ({
+      path: "/shares/access-tokens",
+      body: { resources: [fileOwner(w)] },
+    }),
+    status: 200,
+  },
+  {
     name: "Bob makes a public link to Alice's file",
     operation: "POST /links",
     auth: user(BOB),
@@ -440,6 +452,20 @@ describe("ownership and authorization (real MySQL)", () => {
       path: "/shares/access-token",
       body: { resourceType: "file", resourceId: w.file },
     }).then((r) => expect(r.status).toBe(201));
+    // The batch form hands Carol the one token she is entitled to and leaves
+    // out what she holds no share on.
+    const batch = await send(user(CAROL), "post", {
+      path: "/shares/access-tokens",
+      body: {
+        resources: [
+          { resourceType: "file", resourceId: w.file },
+          { resourceType: "file", resourceId: randomUUID() },
+        ],
+      },
+    });
+    expect(batch.status).toBe(200);
+    expect(batch.body.items).toHaveLength(1);
+    expect(batch.body.items[0]).toMatchObject({ resourceId: w.file });
     // The owning service sees her membership; Bob has none.
     const check = (userId: string) =>
       send(service("nexus-files"), "get", {

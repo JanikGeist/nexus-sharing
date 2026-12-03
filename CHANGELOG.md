@@ -9,6 +9,7 @@ All notable changes to this project are documented here. The format is based on
 ### Added
 
 - `POST /internal/shares/rosters`: member count and first members of up to 200 resources in one call, for lists
+- `POST /shares/access-tokens`: access tokens for up to 200 shared files and folders in one call, for the "Shared with me" list (a resource not shared with the caller is left out)
 - `DELETE /internal/resources/shares`: the service that owns a resource type ends every share on one of its resources in one call
 
 ### Changed
