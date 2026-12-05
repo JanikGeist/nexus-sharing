@@ -1,6 +1,6 @@
 import { randomUUID } from "node:crypto";
 import request = require("supertest");
-import { createEnvelope, EVENTS_EXCHANGE } from "@janikgeist/nexus-messaging";
+import { createEnvelope, EVENTS_EXCHANGE } from "@nexusofconstructs/messaging";
 import { USER_DELETED } from "../../src/cleanup/user-cleanup.consumer";
 import {
   FILE_DELETED,

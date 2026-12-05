@@ -5,8 +5,11 @@ import request = require("supertest");
 import { AppModule } from "../src/app.module";
 import { configureApp } from "../src/app.setup";
 import { PrismaService } from "../src/prisma/prisma.service";
-import { OIDC_CONFIG } from "@janikgeist/nexus-authz";
-import { createTestOidc, type TestOidc } from "@janikgeist/nexus-authz/testing";
+import { OIDC_CONFIG } from "@nexusofconstructs/authz";
+import {
+  createTestOidc,
+  type TestOidc,
+} from "@nexusofconstructs/authz/testing";
 
 let IDENTITY: Record<string, string>;
 let oidc: TestOidc;

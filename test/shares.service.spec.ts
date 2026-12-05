@@ -11,7 +11,7 @@ import type { PrismaService } from "../src/prisma/prisma.service";
 import type { UserResolverService } from "../src/user/user-resolver.service";
 import type { ResourceOwnerService } from "../src/shares/resource-owner.service";
 import type { Share } from "@prisma/client";
-import type { OutboxService } from "@janikgeist/nexus-messaging";
+import type { OutboxService } from "@nexusofconstructs/messaging";
 
 function parsedShare(share: Share) {
   let notifyChannels: string[] = [];

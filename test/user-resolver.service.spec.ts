@@ -1,5 +1,5 @@
 import { InternalServerErrorException } from "@nestjs/common";
-import { fakeServiceTokens } from "@janikgeist/nexus-authz/testing";
+import { fakeServiceTokens } from "@nexusofconstructs/authz/testing";
 import { UserResolverService } from "../src/user/user-resolver.service";
 
 describe("UserResolverService", () => {

@@ -10,7 +10,7 @@ import {
   Query,
   UseGuards,
 } from "@nestjs/common";
-import { ServiceTokenGuard } from "@janikgeist/nexus-authz";
+import { ServiceTokenGuard } from "@nexusofconstructs/authz";
 import { SharesService } from "./shares.service";
 import { InternalListSharesQueryDto } from "./dto/internal-list-shares-query.dto";
 import { InternalMembershipQueryDto } from "./dto/internal-membership-query.dto";

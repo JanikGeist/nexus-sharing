@@ -12,7 +12,7 @@ import {
   DelegatedIdentityGuard,
   ForwardedIdentityGuard,
   type Identity,
-} from "@janikgeist/nexus-authz";
+} from "@nexusofconstructs/authz";
 import { AccessService } from "./access.service";
 import { AccessTokenRequestDto } from "./dto/access-token-request.dto";
 import { AccessTokensRequestDto } from "./dto/access-tokens-request.dto";

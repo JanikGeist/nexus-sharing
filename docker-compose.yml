@@ -2,8 +2,6 @@ services:
   nexus-sharing:
     build:
       context: .
-      secrets:
-        - npm_token
     image: ${SHARING_IMAGE:-nexus-sharing:latest}
     container_name: nexus-sharing
     restart: unless-stopped
@@ -44,8 +42,3 @@ networks:
     external: true
   nexus-sharing-backend:
     external: true
-
-secrets:
-  # Classic PAT with only read:packages, for installing @janikgeist/* from GitHub Packages.
-  npm_token:
-    file: ${HOME}/.npm-token

@@ -6,7 +6,7 @@ import {
   NotFoundException,
 } from "@nestjs/common";
 import { Prisma, type Share } from "@prisma/client";
-import { OutboxService } from "@janikgeist/nexus-messaging";
+import { OutboxService } from "@nexusofconstructs/messaging";
 import { PrismaService } from "../prisma/prisma.service";
 import {
   isCollaborativeResourceType,

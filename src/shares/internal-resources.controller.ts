@@ -12,7 +12,7 @@ import {
 import {
   ServiceTokenGuard,
   type DelegatedRequest,
-} from "@janikgeist/nexus-authz";
+} from "@nexusofconstructs/authz";
 import { mayDeclareOwner } from "./resource-types";
 import { ResourceOwnerService } from "./resource-owner.service";
 import { SharesService } from "./shares.service";
