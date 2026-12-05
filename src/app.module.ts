@@ -2,12 +2,12 @@ import { Module } from "@nestjs/common";
 import { ScheduleModule } from "@nestjs/schedule";
 import { PrismaModule } from "./prisma/prisma.module";
 import { PrismaService } from "./prisma/prisma.service";
-import { AuthzModule } from "@janikgeist/nexus-authz";
+import { AuthzModule } from "@nexusofconstructs/authz";
 import {
   MessagingModule,
   prismaIdempotencyStore,
   prismaOutboxStore,
-} from "@janikgeist/nexus-messaging";
+} from "@nexusofconstructs/messaging";
 import type { Prisma } from "@prisma/client";
 import { SharesModule } from "./shares/shares.module";
 import { LinksModule } from "./links/links.module";

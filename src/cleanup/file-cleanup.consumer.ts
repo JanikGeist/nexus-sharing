@@ -4,7 +4,7 @@ import {
   MessageConsumers,
   PoisonMessageError,
   type MessageEnvelope,
-} from "@janikgeist/nexus-messaging";
+} from "@nexusofconstructs/messaging";
 import type { Prisma } from "@prisma/client";
 import { SharesService } from "../shares/shares.service";
 import { LinksService } from "../links/links.service";

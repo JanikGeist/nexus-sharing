@@ -2,8 +2,8 @@ import type {
   ConsumerDefinition,
   MessageConsumers,
   ReceivedMessage,
-} from "@janikgeist/nexus-messaging";
-import { PoisonMessageError } from "@janikgeist/nexus-messaging";
+} from "@nexusofconstructs/messaging";
+import { PoisonMessageError } from "@nexusofconstructs/messaging";
 import type { SharesService } from "../../src/shares/shares.service";
 import type { LinksService } from "../../src/links/links.service";
 import type { ResourceOwnerService } from "../../src/shares/resource-owner.service";

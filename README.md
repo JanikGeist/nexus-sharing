@@ -11,7 +11,7 @@ Nexus of Constructs is a set of independent services behind one sign-in.
 Traefik routes `/api/sharing/*` here only after oauth2-proxy has checked the
 browser session, and passes the user's Keycloak access token on as
 `X-Auth-Request-Access-Token`. This service verifies that token against the
-realm's JWKS (`ForwardedIdentityGuard` from `@janikgeist/nexus-authz`); public
+realm's JWKS (`ForwardedIdentityGuard` from `@nexusofconstructs/authz`); public
 links are the only routes without a session.
 
 This service holds no resources itself. It stores who may do what with a
@@ -71,10 +71,7 @@ docker compose up -d
 curl http://nexus.localhost/api/sharing/health
 ```
 
-The `@janikgeist/*` packages are installed from GitHub Packages, which needs a
-token even for reading: a classic personal access token with only
-`read:packages`, in `~/.npm-token` for the Docker build and in
-`NODE_AUTH_TOKEN` for `npm ci`.
+The `@nexusofconstructs/*` packages come from the public npm registry, so `npm ci` and the Docker build need no token.
 
 `npm run audit:share-owners` reports active shares whose owner disagrees with
 the owner registry. It only reports; it changes nothing.
@@ -95,7 +92,7 @@ npm run test:integration
 
 The integration suites in `test/integration` need Docker: they start MySQL and
 RabbitMQ (the production images) with
-[`@janikgeist/nexus-testing`](https://github.com/JanikGeist/nexus-packages/tree/main/packages/testing)
+[`@nexusofconstructs/testing`](https://github.com/JanikGeist/nexus-packages/tree/main/packages/testing)
 and run the real app against them, with nexus-user's username lookup replaced
 by a stand-in. They check who may do what with a shared resource on every
 route: an outsider, a grantee overstepping, a browser session on `/internal`,

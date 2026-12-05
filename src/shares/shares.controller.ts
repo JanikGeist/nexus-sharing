@@ -16,7 +16,7 @@ import {
   DelegatedIdentityGuard,
   ForwardedIdentityGuard,
   type Identity,
-} from "@janikgeist/nexus-authz";
+} from "@nexusofconstructs/authz";
 import { SharesService } from "./shares.service";
 import { CreateShareDto } from "./dto/create-share.dto";
 import { UpdateShareDto } from "./dto/update-share.dto";
