@@ -6,6 +6,10 @@ All notable changes to this project are documented here. The format is based on
 
 ## [Unreleased]
 
+### Security
+
+- `semver` 7.8.6, which closes a denial-of-service advisory (the service never parses version ranges from a request); patched versions of the development tools behind open advisories
+
 ## [1.8.1] - 2027-01-01
 
 ### Changed
