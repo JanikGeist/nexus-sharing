@@ -1,6 +1,6 @@
 {
   "name": "nexus-sharing",
-  "version": "1.8.1",
+  "version": "1.8.2",
   "license": "Apache-2.0",
   "description": "Nexus Sharing service — user-to-user and public link sharing for resources",
   "scripts": {
