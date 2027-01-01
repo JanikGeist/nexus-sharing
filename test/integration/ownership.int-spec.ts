@@ -232,23 +232,21 @@ const CASES: Case[] = [
       ["PATCH /internal/shares", "patch"],
       ["DELETE /internal/shares", "delete"],
     ] as const
-  ).map(
-    ([operation]): Case => ({
-      name: `Bob's browser session calls ${operation}`,
-      operation,
-      auth: user(BOB),
-      call: (w) => ({
-        path: `${operation.split(" ")[1]}?resourceType=file&resourceId=${w.file}&userId=${BOB}`,
-        body: {
-          ...fileOwner(w),
-          ownerUserId: BOB,
-          granteeUserId: BOB,
-          write: true,
-        },
-      }),
-      status: 401,
+  ).map(([operation]): Case => ({
+    name: `Bob's browser session calls ${operation}`,
+    operation,
+    auth: user(BOB),
+    call: (w) => ({
+      path: `${operation.split(" ")[1]}?resourceType=file&resourceId=${w.file}&userId=${BOB}`,
+      body: {
+        ...fileOwner(w),
+        ownerUserId: BOB,
+        granteeUserId: BOB,
+        write: true,
+      },
     }),
-  ),
+    status: 401,
+  })),
   // A service may only declare owners of the types it creates.
   {
     name: "nexus-vacations declares itself owner of Alice's file",
